@@ -6,7 +6,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { cleanFields, OcrError, readTaxDocument } from '../../src/lib/taxOcr'
 import { readImage, providerChain, VisionError } from '../../src/lib/ocr/vision'
-import { priceKey } from '../../src/lib/ocr/prices'
+import { costUsd, priceKey } from '../../src/lib/ocr/prices'
 
 type Mode = 'ok' | 'fail' | 'refusal' | 'bad-image' | 'garbage' | 'empty'
 const mode: Record<string, Mode> = { openai: 'ok', claude: 'ok', gemini: 'ok' }
@@ -177,12 +177,18 @@ async function main() {
 
   // 10b. Served model differs from the one requested: priced and recorded as served.
   process.env.TAXFLOW_OCR_PROVIDERS = 'claude,gemini,openai'
-  set({ claude: 'refusal' }, { claude: 'claude-sonnet-5-20260101', gemini: 'gemini-3.6-flash-001' })
+  set({ claude: 'refusal' }, { claude: 'claude-sonnet-5', gemini: 'gemini-3.6-flash' })
   r = await readTaxDocument(IMG, 'image/png')
-  check('fallback refusal priced at claude-sonnet-5, gemini dated name priced as gemini-3.6-flash, recorded as served',
-    r.model === 'gemini-3.6-flash-001' && r.usage.input === 5000 && r.usage.costMicros === 6500 + 1875 && !r.usage.unpriced,
+  check('fallback refusal priced at claude-sonnet-5, then gemini priced, recorded as served',
+    r.model === 'gemini-3.6-flash' && r.usage.input === 5000 && r.usage.costMicros === 6500 + 1875 && !r.usage.unpriced,
     JSON.stringify(r))
-  set({ claude: 'refusal', gemini: 'empty' }, { claude: 'claude-sonnet-5-20260101', gemini: 'gemini-9-pro' })
+  // An unverified snapshot name still reads the document; only the cost is marked incomplete.
+  set({ claude: 'refusal' }, { claude: 'claude-sonnet-5', gemini: 'gemini-3.6-flash-001' })
+  r = await readTaxDocument(IMG, 'image/png')
+  check('unverified gemini-3.6-flash-001: fields read, name kept, its tokens unpriced',
+    r.model === 'gemini-3.6-flash-001' && r.fields.issuer_tax_id === '0105555000000' &&
+    r.usage.input === 5000 && r.usage.costMicros === 6500 && r.usage.unpriced, JSON.stringify(r))
+  set({ claude: 'refusal', gemini: 'empty' }, { claude: 'claude-sonnet-5', gemini: 'gemini-9-pro' })
   process.env.TAXFLOW_OCR_PROVIDERS = 'claude,gemini'
   e = await expectError(readTaxDocument(IMG, 'image/png'))
   check('all fail: tokens from both summed, unknown price flagged, last model = the one that answered',
@@ -208,11 +214,30 @@ async function main() {
   r = await readTaxDocument(IMG, 'image/png')
   check('gemini-3.6-flash-unknown is not priced as gemini-3.6-flash',
     r.model === 'gemini-3.6-flash-unknown' && r.usage.input === 2000 && r.usage.costMicros === 0 && r.usage.unpriced, JSON.stringify(r.usage))
-  check('price table: snapshots map, other suffixes do not',
-    priceKey('gpt-4o-mini-2024-07-18') === 'gpt-4o-mini' && priceKey('claude-sonnet-5-20260101') === 'claude-sonnet-5' &&
-    priceKey('claude-sonnet-5-5') === 'claude-sonnet-5-5' && priceKey('gemini-3.6-flash-001') === 'gemini-3.6-flash' &&
-    priceKey('claude-sonnet-5-6') === null && priceKey('gemini-3.6-flash-unknown') === null &&
-    priceKey('gpt-4o-mini-2024-07') === null && priceKey('gemini-3.6-flash-0001') === null && priceKey('other') === null)
+  // Only table names and verified snapshot names have a price (Codex review 3).
+  const KNOWN: Record<string, string> = {
+    'gpt-4o-mini': 'gpt-4o-mini', 'gpt-4o-mini-2024-07-18': 'gpt-4o-mini',
+    'claude-sonnet-5-5': 'claude-sonnet-5-5', 'claude-sonnet-5': 'claude-sonnet-5', 'gemini-3.6-flash': 'gemini-3.6-flash',
+  }
+  const UNKNOWN = [
+    'gpt-4o-mini-20260101', 'claude-sonnet-5-001', 'gemini-3.6-flash-2026-01-01', 'gpt-4o-mini-2026-99-99',
+    'claude-sonnet-5-5-20260101', 'claude-sonnet-5-20260101', 'gemini-3.6-flash-001', 'claude-sonnet-5-6',
+    'gemini-3.6-flash-unknown', 'gpt-4o-mini-2024-07', 'other', '',
+  ]
+  check('price table: verified names map, everything else is null',
+    Object.entries(KNOWN).every(([m, k]) => priceKey(m) === k) && UNKNOWN.every((m) => priceKey(m) === null),
+    JSON.stringify(UNKNOWN.filter((m) => priceKey(m) !== null)))
+  let threw = false
+  try {
+    for (const m of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      if (priceKey(m) !== null || costUsd(m, '2026-12-18', 1e6, 0) !== null) threw = true
+    }
+  } catch { threw = true }
+  check('Object member names (constructor, __proto__, ...) are unknown and do not throw', !threw)
+  process.env.TAXFLOW_OCR_PROVIDERS = 'openai'
+  set({}, { openai: 'constructor' })
+  r = await readTaxDocument(IMG, 'image/png')
+  check('served "constructor": document still read, cost unpriced', r.model === 'constructor' && r.usage.unpriced && !!r.fields.net_amount)
   process.env.TAXFLOW_OCR_PROVIDERS = 'openai'
   set({}, { openai: 'gpt-4o' })
   r = await readTaxDocument(IMG, 'image/png')

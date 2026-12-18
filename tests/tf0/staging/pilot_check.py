@@ -166,7 +166,8 @@ async def verify_pilot(base, origin, password, restart):
               coalesce(sum("outputTokens") FILTER (WHERE NOT "costUnpriced"),0) AS po,
               coalesce(sum("costMicros") FILTER (WHERE NOT "costUnpriced"),0) AS pc,
               count(*) FILTER (WHERE "costUnpriced") AS unpriced,
-              count(*) FILTER (WHERE "inputTokens">0 AND model IS DISTINCT FROM 'gpt-4o-mini') AS other
+              count(*) FILTER (WHERE "inputTokens">0 AND model IS DISTINCT FROM 'gpt-4o-mini'
+                AND model IS DISTINCT FROM 'gpt-4o-mini-2024-07-18') AS other
             FROM "TaxOcrJob" WHERE month=$1""", m)
         assert db["jobs"] > 0 and db["success"] > 0 and db["i"] > 0
         assert (stats["jobs"], stats["success"], stats["failed"], stats["inputTokens"], stats["outputTokens"]) == \
@@ -178,7 +179,8 @@ async def verify_pilot(base, origin, password, restart):
         i, o = fake_openai.USAGE
         assert db["unpriced"] == 1 and db["c"] - db["pc"] == round(i * 0.15 + o * 0.60)
         cost = round(db["c"] / 1e6, 6)
-        assert [b["model"] for b in stats["byModel"]] in (["gpt-4o-mini"], ["gpt-4o-mini", "none"], ["none", "gpt-4o-mini"])
+        # ocr_check 7c's retry is recorded under the snapshot name the fake reported.
+        assert {b["model"] for b in stats["byModel"]} - {"none"} == {"gpt-4o-mini", "gpt-4o-mini-2024-07-18"}
         assert abs(stats["costUsd"] - cost) < 1e-9 and abs(stats["costPerSuccessUsd"] - round(cost / db["success"], 6)) < 1e-9
         # The job with two attempts (one unpriced) is counted once as incomplete.
         assert stats["unpricedJobs"] == 1

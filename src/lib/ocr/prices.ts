@@ -14,29 +14,26 @@ const PRICES: Record<string, Price[]> = {
   ],
 }
 
-// Snapshot suffixes providers put after a model name we have a price for. Only these are treated
-// as the same model; any other suffix (claude-sonnet-5-6, gemini-3.6-flash-preview) may be a new
-// model with another price, so it stays unknown and the cost is marked incomplete.
-const SNAPSHOT = [
-  /^-\d{4}-\d{2}-\d{2}$/,  // OpenAI: gpt-4o-mini-2024-07-18
-  /^-\d{8}$/,              // Anthropic: claude-sonnet-5-20260101
-  /^-\d{3}$/,              // Google: gemini-3.6-flash-001
-]
+// Snapshot names a provider may report for a model in the table, each one checked against the
+// provider's documentation. Only these map to a table price; any other name (a new model, a
+// guessed date, another provider's format) is unknown, so its cost is marked incomplete.
+// Add a name here only after confirming it is the same model at the same price.
+const SNAPSHOTS: Record<string, string> = {
+  // https://developers.openai.com/api/docs/models/gpt-4o-mini (checked 2026-12-18)
+  'gpt-4o-mini-2024-07-18': 'gpt-4o-mini',
+}
 
-/**
- * The price-table name for a model a provider reports: the name itself, or a table name followed
- * by one of the snapshot suffixes above. Anything else is unknown (null).
- */
+const own = (o: object, k: string) => Object.hasOwn(o, k)
+
+/** The price-table name for a model a provider reports, or null when it is not a verified name. */
 export function priceKey(model: string): string | null {
-  if (PRICES[model]) return model
-  for (const key of Object.keys(PRICES)) {
-    if (model.startsWith(key) && SNAPSHOT.some((s) => s.test(model.slice(key.length)))) return key
-  }
-  return null
+  if (own(PRICES, model)) return model
+  return own(SNAPSHOTS, model) ? SNAPSHOTS[model] : null
 }
 
 /** Price for a model on a day, or null when the model is unknown. */
 export function priceOf(model: string, day: string): { input: number; output: number } | null {
+  // Own keys only: names such as "constructor" or "__proto__" are unknown, not Object members.
   const key = priceKey(model)
   const list = key ? PRICES[key] : undefined
   if (!list) return null

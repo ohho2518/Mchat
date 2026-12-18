@@ -232,12 +232,19 @@ async def verify_ocr(base, origin, password):
         finally:
             fake.model, fake.mode = None, "ok"
         first = await job(ub, doc10)
+        assert first["status"] == "failed" and first["attempts"] == 1
         assert first["costUnpriced"] and first["costMicros"] == 0 and first["inputTokens"] > 0
         assert first["model"] == "gpt-4o-mini-preview"
-        assert (await post(b, "ocr", {"id": doc10})).status_code == 200
+        # Retry answered under the verified snapshot name (priced as gpt-4o-mini).
+        fake.model = "gpt-4o-mini-2024-07-18"
+        try:
+            assert (await post(b, "ocr", {"id": doc10})).status_code == 200
+        finally:
+            fake.model = None
         again = await job(ub, doc10)
         assert again["status"] == "done" and again["attempts"] == 2 and again["costUnpriced"]
-        assert again["model"] == "gpt-4o-mini" and again["costMicros"] > 0
+        i, o = fake_openai.USAGE
+        assert again["model"] == "gpt-4o-mini-2024-07-18" and again["costMicros"] == round(i * 0.15 + o * 0.60)
         print("PASS unpriced attempt marks the job; priced retry does not clear the mark", flush=True)
 
         await src.execute("""UPDATE "UsageQuota" SET "taxOcrCount"=0 WHERE "userId"=$1 AND month=$2""", ub, month())
