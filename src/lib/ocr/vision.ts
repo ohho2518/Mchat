@@ -22,17 +22,22 @@ const KEYS: Record<Provider, string> = {
 }
 
 // Token counts and cost only. No image or text is kept.
-// costMicros = US dollars x 1,000,000, priced per model at the time of the call.
-export type Usage = { input: number; output: number; costMicros: number }
-export const NO_USAGE: Usage = { input: 0, output: 0, costMicros: 0 }
+// costMicros = US dollars x 1,000,000, priced at the model that answered, at the time of the call.
+// unpriced = some billed tokens came from a model with no price in prices.ts: costMicros is short.
+export type Usage = { input: number; output: number; costMicros: number; unpriced: boolean }
+export const NO_USAGE: Usage = { input: 0, output: 0, costMicros: 0, unpriced: false }
 const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0)
 const add = (a: Usage, b: Usage): Usage => ({
   input: a.input + b.input, output: a.output + b.output, costMicros: a.costMicros + b.costMicros,
+  unpriced: a.unpriced || b.unpriced,
 })
 function used(model: string, input: number, output: number): Usage {
   const usd = costUsd(model, new Date().toISOString().slice(0, 10), input, output)
-  return { input, output, costMicros: usd === null ? 0 : Math.round(usd * 1e6) }
+  return { input, output, costMicros: usd === null ? 0 : Math.round(usd * 1e6), unpriced: usd === null && input + output > 0 }
 }
+/** The model the provider says answered, or the one requested when it does not say. */
+const served = (reported: unknown, requested: string) =>
+  typeof reported === 'string' && reported.trim() ? reported.trim().slice(0, 100) : requested
 
 export type VisionErrorKind = 'configuration' | 'unreadable' | 'provider'
 export class VisionError extends Error {
@@ -98,10 +103,11 @@ const openai: Attempt = async (req, key, signal) => {
   if (res.status === 400) throw new VisionError('unreadable', NO_USAGE, model)
   if (!res.ok) throw new VisionError('provider', NO_USAGE, model)
   const data = await res.json().catch(() => null)
-  const usage = used(model, count(data?.usage?.prompt_tokens), count(data?.usage?.completion_tokens))
+  const actual = served(data?.model, model)
+  const usage = used(actual, count(data?.usage?.prompt_tokens), count(data?.usage?.completion_tokens))
   const text = data?.choices?.[0]?.message?.content
-  if (typeof text !== 'string') throw new VisionError('provider', usage, model)
-  return { text, usage, model }
+  if (typeof text !== 'string') throw new VisionError('provider', usage, actual)
+  return { text, usage, model: actual }
 }
 
 const claude: Attempt = async (req, key, signal) => {
@@ -129,12 +135,13 @@ const claude: Attempt = async (req, key, signal) => {
     if (e instanceof Anthropic.APIError || e instanceof Error) throw new VisionError('provider', NO_USAGE, model)
     throw e
   }
-  // A fallback model may have served the call: price at the model that answered.
-  const usage = used(res.model || model, count(res.usage?.input_tokens), count(res.usage?.output_tokens))
-  if (res.stop_reason === 'refusal') throw new VisionError('provider', usage, model)
+  // A fallback model may have served the call: price and record the model that answered.
+  const actual = served(res.model, model)
+  const usage = used(actual, count(res.usage?.input_tokens), count(res.usage?.output_tokens))
+  if (res.stop_reason === 'refusal') throw new VisionError('provider', usage, actual)
   const text = res.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('')
-  if (!text) throw new VisionError('provider', usage, model)
-  return { text, usage, model: res.model || model }
+  if (!text) throw new VisionError('provider', usage, actual)
+  return { text, usage, model: actual }
 }
 
 const gemini: Attempt = async (req, key, signal) => {
@@ -157,21 +164,23 @@ const gemini: Attempt = async (req, key, signal) => {
   if (!res.ok) throw new VisionError('provider', NO_USAGE, model)
   const data = await res.json().catch(() => null)
   const meta = data?.usageMetadata
+  const actual = served(data?.modelVersion, model)
   // Thinking tokens are billed as output.
-  const usage = used(model, count(meta?.promptTokenCount), count(meta?.candidatesTokenCount) + count(meta?.thoughtsTokenCount))
+  const usage = used(actual, count(meta?.promptTokenCount), count(meta?.candidatesTokenCount) + count(meta?.thoughtsTokenCount))
   const parts: unknown = data?.candidates?.[0]?.content?.parts
   const text = Array.isArray(parts)
     ? parts.filter((p) => p && !p.thought && typeof p.text === 'string').map((p) => p.text as string).join('')
     : ''
-  if (!text) throw new VisionError('provider', usage, model)
-  return { text, usage, model }
+  if (!text) throw new VisionError('provider', usage, actual)
+  return { text, usage, model: actual }
 }
 
 const ATTEMPTS: Record<Provider, Attempt> = { openai, claude, gemini }
 
 /**
  * Runs the chain. On failure the error carries the tokens billed by every attempt and the
- * last model tried, so a failed job still records its cost.
+ * last model tried (the one that answered, when a reply came back), so a failed job still
+ * records its cost. HTTP errors carry no usage: providers do not bill them.
  */
 export async function readImage(req: VisionRequest): Promise<VisionResult> {
   const chain = configured(req.providers)

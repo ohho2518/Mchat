@@ -68,11 +68,13 @@ export async function GET(req: Request) {
       m.jobs += n; m.success += ok; m.inputTokens += i; m.outputTokens += o; m.micros += c
       models.set(key, m)
     }
+    // Jobs with tokens from a model that has no price yet: costUsd is a lower bound until priced.
+    const unpricedJobs = await prisma.taxOcrJob.count({ where: { month, costUnpriced: true } })
     const costUsd = round(micros / 1e6)
     return reply({
       pilotOnly: pilotOnly(), members,
       ocr: {
-        month, jobs, done, failed, success, inputTokens, outputTokens, costUsd,
+        month, jobs, done, failed, success, inputTokens, outputTokens, costUsd, unpricedJobs,
         costPerSuccessUsd: success === 0 ? null : round(costUsd / success),
         byModel: [...models.values()].sort((a, b) => b.jobs - a.jobs).map(({ micros: c, ...m }) => ({
           ...m, costUsd: round(c / 1e6), costPerSuccessUsd: m.success === 0 ? null : round(c / 1e6 / m.success),

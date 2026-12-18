@@ -67,13 +67,10 @@ export async function POST(req: Request) {
     const p = period.safeParse(json)
     if (!p.success) return reply({ error: 'invalid' }, 400)
     const { year, month } = p.data
-    // Changes still waiting to be sent for this month (including held ones) block the close.
-    const pending = await prisma.taxSyncOutbox.count({
-      where: {
-        connectionId: link.subject, pending: true,
-        source: { transactionDate: { gte: new Date(Date.UTC(year, month - 1, 1)), lt: new Date(Date.UTC(year, month, 1)) } },
-      },
-    })
+    // Any change still waiting to be sent (including held ones) blocks the close, whatever its
+    // current date: a transaction moved out of this month is still counted here at TaxFlow until
+    // the move is synced, and the queue does not keep the month it came from.
+    const pending = await prisma.taxSyncOutbox.count({ where: { connectionId: link.subject, pending: true } })
     if (pending) return reply({ error: 'blocked', reason: 'pending-sync', count: pending }, 409)
     const res = await taxflowPost('/api/v1/mchat/months/close', { audience: 'taxflow.close.v1', ...base(link), year, month })
     if (res.status === 409) {

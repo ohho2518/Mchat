@@ -172,6 +172,11 @@ async def verify_pilot(base, origin, password, restart):
         assert db["other"] == 0 and abs(db["c"] / 1e6 - cost) < 1e-9
         assert [b["model"] for b in stats["byModel"]] in (["gpt-4o-mini"], ["gpt-4o-mini", "none"], ["none", "gpt-4o-mini"])
         assert abs(stats["costUsd"] - cost) < 1e-9 and abs(stats["costPerSuccessUsd"] - round(cost / db["success"], 6)) < 1e-9
+        # Every fake answer has a price: nothing marked incomplete. Then one job marked → shown.
+        assert stats["unpricedJobs"] == 0
+        await src.execute("""UPDATE "TaxOcrJob" SET "costUnpriced"=true WHERE id=(SELECT id FROM "TaxOcrJob" WHERE month=$1 LIMIT 1)""", m)
+        assert (await admin.get(f"/api/admin/taxflow?month={m}")).json()["ocr"]["unpricedJobs"] == 1
+        await src.execute("""UPDATE "TaxOcrJob" SET "costUnpriced"=false""")
         i, o = fake_openai.USAGE
         assert await src.fetchval("""SELECT count(*) FROM "TaxOcrJob" WHERE status='failed' AND "inputTokens">0""") > 0
         assert await src.fetchval("""SELECT count(*) FROM "TaxOcrJob" WHERE status='done'

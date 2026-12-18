@@ -53,31 +53,41 @@ async function giveBack(tx: Tx, userId: string, kind: string | null, month: stri
 export type Job = Awaited<ReturnType<typeof prisma.taxOcrJob.findUnique>> & {}
 
 /**
+ * Closes an abandoned run and refunds what it took, in its own transaction, so the refund stays
+ * even when the new charge below fails (e.g. 1 credit back but a document now costs 2).
+ * Only the request that wins the running → failed transition refunds; the old worker can no
+ * longer finish the job because finishJob/failJob require status running and the same updatedAt.
+ */
+async function releaseStale(userId: string, documentId: string) {
+  await prisma.$transaction(async (tx) => {
+    const job = await tx.taxOcrJob.findUnique({ where: { userId_documentId: { userId, documentId } } })
+    if (job?.status !== 'running' || Date.now() - job.updatedAt.getTime() <= STALE_MS) return
+    const won = await tx.taxOcrJob.updateMany({
+      where: { id: job.id, status: 'running', updatedAt: job.updatedAt }, data: { status: 'failed' },
+    })
+    if (won.count) await giveBack(tx, userId, job.charge, job.month)
+  })
+}
+
+/**
  * Returns the finished job without charging, or charges once and returns a running job.
  * Busy if another request is running it now.
  */
 export async function claimJob(userId: string, documentId: string, plan: Plan): Promise<{ job: Job; fresh: boolean }> {
+  await releaseStale(userId, documentId)
   try {
     return await prisma.$transaction(async (tx) => {
       const job = await tx.taxOcrJob.findUnique({ where: { userId_documentId: { userId, documentId } } })
       if (job?.status === 'done') return { job, fresh: false }
-      const stale = job?.status === 'running' && Date.now() - job.updatedAt.getTime() > STALE_MS
-      if (job?.status === 'running' && !stale) throw new Busy()
-      if (job && stale) {
-        // Abandoned run: refund it, but only if this transaction wins the transition.
-        const won = await tx.taxOcrJob.updateMany({
-          where: { id: job.id, status: 'running', updatedAt: job.updatedAt }, data: { status: 'failed' },
-        })
-        if (!won.count) throw new Busy()
-        await giveBack(tx, userId, job.charge, job.month)
-      }
+      // Running (fresh, or stale and released by a concurrent request a moment ago): not ours.
+      if (job?.status === 'running') throw new Busy()
       const month = getThaiMonth()
       const kind = await charge(tx, userId, plan, month)
       if (!job) {
         return { job: await tx.taxOcrJob.create({ data: { userId, documentId, charge: kind, month } }), fresh: true }
       }
       const retried = await tx.taxOcrJob.updateMany({
-        where: { id: job.id, status: 'failed' },
+        where: { id: job.id, status: 'failed', updatedAt: job.updatedAt },
         data: { status: 'running', charge: kind, month, attempts: { increment: 1 } },
       })
       if (!retried.count) throw new Busy()
@@ -94,9 +104,11 @@ export async function claimJob(userId: string, documentId: string, plan: Plan): 
 const tokens = (usage: Usage, model: string | null) => ({
   inputTokens: { increment: usage.input }, outputTokens: { increment: usage.output },
   costMicros: { increment: usage.costMicros }, ...(model ? { model } : {}),
+  // Sticky: once any attempt could not be priced, the job's cost stays marked incomplete.
+  ...(usage.unpriced ? { costUnpriced: true } : {}),
 })
 
-export async function failJob(job: Job, usage: Usage = { input: 0, output: 0, costMicros: 0 }, model: string | null = null) {
+export async function failJob(job: Job, usage: Usage = { input: 0, output: 0, costMicros: 0, unpriced: false }, model: string | null = null) {
   await prisma.$transaction(async (tx) => {
     const won = await tx.taxOcrJob.updateMany({
       where: { id: job.id, status: 'running', updatedAt: job.updatedAt }, data: { status: 'failed', ...tokens(usage, model) },

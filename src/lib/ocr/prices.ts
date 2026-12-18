@@ -14,9 +14,21 @@ const PRICES: Record<string, Price[]> = {
   ],
 }
 
+/**
+ * The price-table name for a model a provider reports. Providers answer with a dated or
+ * versioned name (e.g. gpt-4o-mini-2024-07-18, gemini-3.6-flash-001): that maps to the
+ * longest table name it starts with, followed by "-". Anything else is unknown (null).
+ */
+export function priceKey(model: string): string | null {
+  if (PRICES[model]) return model
+  const keys = Object.keys(PRICES).filter((k) => model.startsWith(k + '-')).sort((a, b) => b.length - a.length)
+  return keys[0] ?? null
+}
+
 /** Price for a model on a day, or null when the model is unknown. */
 export function priceOf(model: string, day: string): { input: number; output: number } | null {
-  const list = PRICES[model]
+  const key = priceKey(model)
+  const list = key ? PRICES[key] : undefined
   if (!list) return null
   const found = [...list].reverse().find((p) => p.from <= day)
   return found ? { input: found.input, output: found.output } : null

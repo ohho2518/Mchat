@@ -109,6 +109,28 @@ async def verify_months(base, origin, password, secret):
         await synced(ws_a, expense, 2)
         print("PASS TF2.4 change still queued in MChat blocks the close", flush=True)
 
+        # 1b. Synced in November, moved to December while the queue is paused: both months refused
+        #     (TaxFlow still has it in November); another workspace is not affected.
+        moved = await add(a, "income", 250, 24)
+        await synced(ws_a, moved, 1)
+        assert (await a.post("/api/taxflow", headers={"Origin": origin, "X-MChat-Action": "pause"})).status_code == 200
+        assert (await a.put(f"/api/transactions/{moved}", json={"transactionDate": "2026-12-05"})).status_code == 200
+        for period in (NOV, {"year": 2026, "month": 12}):
+            res = await close(a, **period)
+            assert res.status_code == 409 and res.json() == {"error": "blocked", "reason": "pending-sync", "count": 1}, res.text
+        assert await dst.fetchval("SELECT count(*) FROM mchat_month_closes WHERE workspace_id=$1", ws_a) == 0
+        other = await close(b, year=2026, month=10)
+        assert other.status_code == 200, other.text
+        assert (await a.post("/api/taxflow", headers={"Origin": origin, "X-MChat-Action": "enable"})).status_code == 200
+        row = await synced(ws_a, moved, 2)
+        assert str(row["entry_date"]) == "2026-12-05"
+        assert await dst.fetchval("""SELECT count(*) FROM mchat_sources WHERE workspace_id=$1 AND source_id=$2
+            AND entry_date >= DATE '2026-11-01' AND entry_date < DATE '2026-12-01'""", ws_a, moved) == 0
+        assert (await a.delete(f"/api/transactions/{moved}")).status_code == 200
+        await synced(ws_a, moved, 3)
+        print("PASS moved Nov→Dec while queued: Nov and Dec both 409 pending-sync, other workspace closes; "
+              "after sync it is only in December", flush=True)
+
         # 2. Evidence changed after matching → recheck blocks the close.
         slip, _ = await verified_doc(a, SLIP)
         cert, cert_fields = await verified_doc(a, None)

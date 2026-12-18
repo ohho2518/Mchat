@@ -7,8 +7,12 @@ import type { AddressInfo } from 'node:net'
 import { cleanFields, OcrError, readTaxDocument } from '../../src/lib/taxOcr'
 import { readImage, providerChain, VisionError } from '../../src/lib/ocr/vision'
 
-type Mode = 'ok' | 'fail' | 'refusal' | 'bad-image' | 'garbage'
+type Mode = 'ok' | 'fail' | 'refusal' | 'bad-image' | 'garbage' | 'empty'
 const mode: Record<string, Mode> = { openai: 'ok', claude: 'ok', gemini: 'ok' }
+// Model name the fake reports back (as a provider does with dated/fallback names); unset = none.
+const served: Record<string, string | undefined> = {}
+// Request bodies are inspected loosely across three provider shapes.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const seen: { provider: string; path: string; headers: http.IncomingHttpHeaders; body: any }[] = []
 const FIELDS = {
   doc_type: 'withholding_cert', issuer_name: 'บริษัท ตัวอย่าง จำกัด', issuer_tax_id: '0105555000000',
@@ -34,18 +38,22 @@ const server = http.createServer((req, res) => {
     if (m === 'bad-image') return send(res, 400, { error: { type: 'invalid_request_error', message: 'bad image' } })
     const answer = JSON.stringify(m === 'garbage' ? { doc_type: 'null', issuer_name: 'NULL' } : FIELDS)
     if (provider === 'openai') {
-      return send(res, 200, { choices: [{ message: { content: answer } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } })
+      return send(res, 200, {
+        ...(served.openai ? { model: served.openai } : {}),
+        choices: m === 'empty' ? [] : [{ message: { content: answer } }], usage: { prompt_tokens: 1000, completion_tokens: 100 },
+      })
     }
     if (provider === 'claude') {
       return send(res, 200, {
-        id: 'msg_fixture', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5',
+        id: 'msg_fixture', type: 'message', role: 'assistant', model: served.claude ?? 'claude-sonnet-5-5',
         content: m === 'refusal' ? [] : [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: answer }],
         stop_reason: m === 'refusal' ? 'refusal' : 'end_turn', stop_sequence: null,
         usage: { input_tokens: 3000, output_tokens: 50 },
       })
     }
     return send(res, 200, {
-      candidates: [{ content: { parts: [{ text: 'thinking...', thought: true }, { text: answer }] } }],
+      ...(served.gemini ? { modelVersion: served.gemini } : {}),
+      candidates: m === 'empty' ? [] : [{ content: { parts: [{ text: 'thinking...', thought: true }, { text: answer }] } }],
       usageMetadata: { promptTokenCount: 2000, candidatesTokenCount: 60, thoughtsTokenCount: 40 },
     })
   })
@@ -60,7 +68,11 @@ async function expectError(p: Promise<unknown>): Promise<OcrError | VisionError 
   try { await p; return null } catch (e) { return e as OcrError }
 }
 const IMG = Buffer.from('fake-png')
-const set = (o: Partial<typeof mode>) => { Object.assign(mode, { openai: 'ok', claude: 'ok', gemini: 'ok' }, o); seen.length = 0 }
+const set = (o: Partial<typeof mode>, s: typeof served = {}) => {
+  Object.assign(mode, { openai: 'ok', claude: 'ok', gemini: 'ok' }, o)
+  for (const k of ['openai', 'claude', 'gemini']) served[k] = s[k]
+  seen.length = 0
+}
 
 async function main() {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
@@ -86,8 +98,8 @@ async function main() {
     String(c.headers['anthropic-beta']).includes('server-side-fallback-2026-07-01') &&
     c.body.output_config?.format?.type === 'json_schema' && c.body.output_config.format.schema.required.length === 7 &&
     c.body.messages[0].content[0].source.data === IMG.toString('base64') &&
-    // SDK 1.x sends the key as a bearer token; older versions used x-api-key.
-    (c.headers.authorization === 'Bearer sk-ant-fixture' || c.headers['x-api-key'] === 'sk-ant-fixture'),
+    // @anthropic-ai/sdk 1.22 (pinned in package-lock) sends the key as a bearer token.
+    c.headers.authorization === 'Bearer sk-ant-fixture' && !c.headers['x-api-key'],
     JSON.stringify(c.body).slice(0, 300))
   check('claude cost: 3000 in x $2 + 50 out x $10 = 6500 micro-USD',
     r.usage.input === 3000 && r.usage.output === 50 && r.usage.costMicros === 6500, JSON.stringify(r.usage))
@@ -161,6 +173,32 @@ async function main() {
   set({})
   await readImage({ providers: ['claude'], prompt: 'p', image: 'aGk=', mime: 'image/jpeg', detail: 'auto', maxTokens: 200, timeoutMs: 5000 })
   check('slip on claude: no output_config', !seen[0].body.output_config)
+
+  // 10b. Served model differs from the one requested: priced and recorded as served.
+  process.env.TAXFLOW_OCR_PROVIDERS = 'claude,gemini,openai'
+  set({ claude: 'refusal' }, { claude: 'claude-sonnet-5-20260101', gemini: 'gemini-3.6-flash-001' })
+  r = await readTaxDocument(IMG, 'image/png')
+  check('fallback refusal priced at claude-sonnet-5, gemini dated name priced as gemini-3.6-flash, recorded as served',
+    r.model === 'gemini-3.6-flash-001' && r.usage.input === 5000 && r.usage.costMicros === 6500 + 1875 && !r.usage.unpriced,
+    JSON.stringify(r))
+  set({ claude: 'refusal', gemini: 'empty' }, { claude: 'claude-sonnet-5-20260101', gemini: 'gemini-9-pro' })
+  process.env.TAXFLOW_OCR_PROVIDERS = 'claude,gemini'
+  e = await expectError(readTaxDocument(IMG, 'image/png'))
+  check('all fail: tokens from both summed, unknown price flagged, last model = the one that answered',
+    e instanceof OcrError && e.kind === 'provider' && e.usage.input === 5000 && e.usage.output === 150 &&
+    e.usage.costMicros === 6500 && e.usage.unpriced && e.model === 'gemini-9-pro', JSON.stringify(e))
+  process.env.TAXFLOW_OCR_PROVIDERS = 'openai'
+  set({}, { openai: 'gpt-4o-mini-2024-07-18' })
+  r = await readTaxDocument(IMG, 'image/png')
+  check('openai dated name priced as gpt-4o-mini and recorded', r.model === 'gpt-4o-mini-2024-07-18' && r.usage.costMicros === 210 && !r.usage.unpriced)
+  set({}, { openai: 'gpt-4o-minimax' })
+  r = await readTaxDocument(IMG, 'image/png')
+  check('prefix without a "-" boundary is not guessed',
+    r.model === 'gpt-4o-minimax' && r.usage.costMicros === 0 && r.usage.unpriced)
+  set({}, { openai: 'gpt-4o' })
+  r = await readTaxDocument(IMG, 'image/png')
+  check('unknown served model → cost 0 + unpriced', r.usage.costMicros === 0 && r.usage.unpriced && r.usage.input === 1000)
+  delete process.env.TAXFLOW_OCR_PROVIDERS
 
   // 11. No key anywhere → configuration
   for (const k of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY']) delete process.env[k]

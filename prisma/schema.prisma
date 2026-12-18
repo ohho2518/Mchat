@@ -92,7 +92,8 @@ model TaxOcrJob {
   inputTokens  Int    @default(0) // TF4 · provider usage summed over attempts (cost, no content)
   outputTokens Int    @default(0)
   costMicros Int      @default(0) // US$ x 1,000,000, priced per model at call time (src/lib/ocr/prices.ts)
-  model      String?  // last model that ran: gpt-4o-mini | claude-sonnet-5-5 | gemini-3.6-flash
+  model      String?  // last model that answered, as the provider reports it (else the one requested)
+  costUnpriced Boolean @default(false) // some billed tokens had no price in prices.ts: costMicros is short
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)

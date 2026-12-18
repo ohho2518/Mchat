@@ -186,6 +186,12 @@ with tempfile.TemporaryDirectory() as folder:
     THEN RAISE EXCEPTION 'TF4 tax OCR quota migration failed'; END IF;
     END $check$;'''))
   log('PASS TF4 SQL tax OCR quota: separate counter starts at 0, slip count kept')
+  asyncio.run(sql('link_check',(c/'prisma/migrations/20261218000200_tf4_ocr_cost_unpriced/migration.sql').read_text(encoding='utf8')))
+  asyncio.run(sql('link_check','''DO $check$ BEGIN
+    IF EXISTS (SELECT 1 FROM "TaxOcrJob" WHERE "costUnpriced") OR (SELECT count(*) FROM "TaxOcrJob") < 2
+    THEN RAISE EXCEPTION 'TF4 cost flag migration failed'; END IF;
+    END $check$;'''))
+  log('PASS TF4 SQL cost flag: existing jobs kept, none marked incomplete')
   asyncio.run(sql('mchat',trigger.read_text(encoding='utf8')))
   mc.update(CRON_SECRET=secrets.token_hex(32))
   mc.update(STRIPE_SECRET_KEY='sk_test_fixture',STRIPE_WEBHOOK_SECRET='whsec_'+secrets.token_hex(25))

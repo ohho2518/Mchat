@@ -58,7 +58,7 @@ export function TaxMonths() {
       const res = await post('close', { year, month })
       const data = await res.json().catch(() => null)
       if (res.status === 409 && data?.reason === 'pending-sync') {
-        setMessage(`ยังมี ${data.count} รายการของเดือนนี้รอส่งเข้า TaxFlow กดซิงก์หรือรอสักครู่แล้วปิดใหม่`)
+        setMessage(`ยังมี ${data.count} รายการรอส่งเข้า TaxFlow (นับทุกเดือน เพราะรายการที่ย้ายเดือนกระทบทั้งสองเดือน) กดซิงก์หรือรอสักครู่แล้วปิดใหม่`)
       } else if (res.status === 409 && data?.reason === 'recheck') {
         setMessage(`มี ${data.count ?? ''} รายการที่เปลี่ยนหลังจับคู่หลักฐาน ตรวจและจับคู่ใหม่ก่อนปิดเดือน`)
       } else if (!res.ok) {

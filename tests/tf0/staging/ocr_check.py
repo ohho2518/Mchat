@@ -203,6 +203,24 @@ async def verify_ocr(base, origin, password):
         assert (await post(b, "ocr", {"id": doc8})).status_code == 422
         fake.mode = "ok"
         assert await credits(ub) == 2 and (await job(ub, doc8))["status"] == "failed"
+        # 7b. Abandoned run that took 1 credit, nothing left and the tax quota full: the refund
+        #     stays even though the new charge (2 credits) fails; two retries refund it once.
+        doc9 = await upload(b, PNG + os.urandom(64))
+        await src.execute("""INSERT INTO "TaxOcrJob" (id,"userId","documentId",status,charge,month,"updatedAt")
+            VALUES (gen_random_uuid()::text,$1,$2,'running','credit',$3,
+            (now() AT TIME ZONE 'UTC') - interval '10 minutes')""", ub, doc9, month())
+        await src.execute("""UPDATE "User" SET "ocrCredits"=0 WHERE id=$1""", ub)
+        calls5 = fake.calls
+        await unlimit()
+        codes = sorted(r.status_code for r in await asyncio.gather(
+            post(b, "ocr", {"id": doc9}), post(b, "ocr", {"id": doc9})))
+        assert codes in ([403, 403], [403, 409]), codes
+        assert await credits(ub) == 1 and fake.calls == calls5
+        stale = await job(ub, doc9)
+        assert stale["status"] == "failed" and stale["attempts"] == 1
+        assert (await post(b, "ocr", {"id": doc9})).status_code == 403 and await credits(ub) == 1
+        print("PASS abandoned 1-credit run refunded once and kept when the 2-credit retry is refused", flush=True)
+
         await src.execute("""UPDATE "UsageQuota" SET "taxOcrCount"=0 WHERE "userId"=$1 AND month=$2""", ub, month())
         print("PASS PDF 415, other user's document 404; tax quota full + 1 credit = 403 without call; "
               "2 credits per document, refunded on failure; slip quota untouched", flush=True)

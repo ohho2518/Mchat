@@ -11,6 +11,7 @@ type Member = {
 type Ocr = {
   month: string; jobs: number; done: number; failed: number; success: number
   inputTokens: number; outputTokens: number; costUsd: number; costPerSuccessUsd: number | null
+  unpricedJobs: number
   byModel: { model: string; jobs: number; success: number; costUsd: number; costPerSuccessUsd: number | null }[]
 }
 type Data = { pilotOnly: boolean; members: Member[]; ocr: Ocr }
@@ -164,6 +165,11 @@ export function TaxPilotAdmin() {
                   </Fragment>
                 ))}
               </dl>
+            )}
+            {data?.ocr && data.ocr.unpricedJobs > 0 && (
+              <p className="text-xs text-amber-700">
+                ต้นทุนยังไม่ครบ: {data.ocr.unpricedJobs} งานใช้รุ่นที่ยังไม่มีราคาใน src/lib/ocr/prices.ts (ยอดด้านบนต่ำกว่าจริง)
+              </p>
             )}
             <p className="text-[11px] text-gray-400">
               รวมต้นทุนของงานที่ล้มเหลวด้วย · คิดราคาตามรุ่นที่ใช้จริงตอนเรียก (src/lib/ocr/prices.ts)
