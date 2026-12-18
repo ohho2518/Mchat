@@ -5,6 +5,15 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recha
 import { PLAN_LABELS, PLAN_COLORS } from '@/lib/features'
 import type { Plan } from '@/lib/features'
 import { TaxPilotAdmin } from '@/components/tax/TaxPilotAdmin'
+
+// Shape of SiteSetting referral terms (GET/PATCH /api/admin/settings) — see DEFAULT_REFERRAL_TERMS
+type ReferralTerms = {
+  commissions: { plan: string; code: string; amount: number }[]
+  holdDays:    number
+  minPayout:   number
+  payoutDay:   number
+  extraNote?:  string
+}
 function TrainOcrSection() {
   const [pending, setPending] = useState(0)
   useEffect(() => {
@@ -253,7 +262,7 @@ export default function AdminPage() {
   const [commissions,     setCommissions]     = useState<AdminCommission[]>([])
   const [payoutRequests,  setPayoutRequests]  = useState<AdminPayout[]>([])
   const [actioningId,     setActioningId]     = useState<string | null>(null)
-  const [terms,           setTerms]           = useState<any>(null)
+  const [terms,           setTerms]           = useState<ReferralTerms | null>(null)
   const [termsLoading,    setTermsLoading]    = useState(false)
   const [termsSaved,      setTermsSaved]      = useState(false)
 
@@ -628,7 +637,7 @@ export default function AdminPage() {
             <div>
               <p className="text-xs font-medium text-gray-500 mb-2">อัตราค่าแนะนำ (฿)</p>
               <div className="space-y-2">
-                {(terms.commissions as any[]).map((c: any, i: number) => (
+                {terms.commissions.map((c, i) => (
                   <div key={c.code} className="flex items-center gap-2">
                     <span className="text-xs text-gray-600 w-32 shrink-0">{c.plan}</span>
                     <input
