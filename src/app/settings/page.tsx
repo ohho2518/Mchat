@@ -64,10 +64,12 @@ export default function SettingsPage() {
   const [editPass, setEditPass] = useState(false)
   const [nameSuccess, setNameSuccess] = useState(false)
   const [passSuccess, setPassSuccess] = useState(false)
-  const [installPrompt, setInstallPrompt] = useState<any>(null)
+  type InstallPrompt = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }
+  const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null)
   const [isInstalled, setIsInstalled] = useState(false)
   const [quota, setQuota] = useState<{
     plan: Plan; ocrCount: number; ocrLimit: number | null; month: string; ocrCredits: number; emailVerified: boolean
+    taxOcrCount: number; taxOcrLimit: number | null
   } | null>(null)
   const [ocrConsent, setOcrConsent] = useState<boolean | null>(null)
   const [consentLoading, setConsentLoading] = useState(false)
@@ -77,11 +79,18 @@ export default function SettingsPage() {
   const [subLoading, setSubLoading] = useState(false)
 
   useEffect(() => {
-    const handler = (e: any) => { e.preventDefault(); setInstallPrompt(e) }
+    const handler = (e: Event) => { e.preventDefault(); setInstallPrompt(e as InstallPrompt) }
+    const installed = () => setIsInstalled(true)
     window.addEventListener('beforeinstallprompt', handler)
-    window.addEventListener('appinstalled', () => setIsInstalled(true))
-    if (window.matchMedia('(display-mode: standalone)').matches) setIsInstalled(true)
-    return () => window.removeEventListener('beforeinstallprompt', handler)
+    window.addEventListener('appinstalled', installed)
+    const frame = requestAnimationFrame(() => {
+      if (window.matchMedia('(display-mode: standalone)').matches) installed()
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('beforeinstallprompt', handler)
+      window.removeEventListener('appinstalled', installed)
+    }
   }, [])
 
   useEffect(() => {
@@ -261,6 +270,25 @@ export default function SettingsPage() {
                   </div>
                 )}
               </div>
+
+              {/* Tax-document OCR: separate quota (TaxFlow) */}
+              {process.env.NEXT_PUBLIC_TAXFLOW_ENABLED === 'true' && quota.taxOcrLimit !== null && quota.taxOcrLimit > 0 && (
+                <div>
+                  <div className="flex justify-between text-xs text-gray-500 mb-1">
+                    <span>OCR เอกสารภาษี (เดือนนี้)</span>
+                    <span className="font-medium">{quota.taxOcrCount} / {quota.taxOcrLimit} ครั้ง</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-gray-200 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        quota.taxOcrCount / quota.taxOcrLimit >= 0.9 ? 'bg-red-500' :
+                        quota.taxOcrCount / quota.taxOcrLimit >= 0.7 ? 'bg-amber-400' : 'bg-blue-500'
+                      }`}
+                      style={{ width: `${Math.min(100, (quota.taxOcrCount / quota.taxOcrLimit) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Extra credits balance */}
               {quota.ocrCredits > 0 && (
@@ -455,6 +483,13 @@ export default function SettingsPage() {
             <span className="flex-1">โอนเงินระหว่างบัญชี</span>
             <ChevronRight className="h-4 w-4 text-gray-300" />
           </Link>
+          {process.env.NEXT_PUBLIC_TAXFLOW_ENABLED === 'true' && (
+            <Link href="/tax" className="flex items-center gap-3 py-2.5 text-sm text-gray-700 hover:text-blue-600 transition-colors">
+              <BarChart2 className="h-4 w-4 text-gray-400" />
+              <span className="flex-1">เอกสารและภาษี</span>
+              <ChevronRight className="h-4 w-4 text-gray-300" />
+            </Link>
+          )}
           <Link href="/settings/privacy" className="flex items-center gap-3 py-2.5 text-sm text-gray-700 hover:text-blue-600 transition-colors">
             <Shield className="h-4 w-4 text-gray-400" />
             <span className="flex-1">ความเป็นส่วนตัวและข้อมูล</span>

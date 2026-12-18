@@ -1,0 +1,221 @@
+import Anthropic from '@anthropic-ai/sdk'
+import { costUsd } from '@/lib/ocr/prices'
+
+// One image + one prompt → text, through OpenAI, Claude or Gemini.
+// Providers are tried in the order given; a provider that is not configured, fails, declines
+// or rejects the image hands over to the next one.
+
+export type Provider = 'openai' | 'claude' | 'gemini'
+export const PROVIDERS: readonly Provider[] = ['openai', 'claude', 'gemini']
+
+// Fixed models: prices in src/lib/ocr/prices.ts are kept per model.
+export const MODELS: Record<Provider, string> = {
+  openai: 'gpt-4o-mini',
+  claude: 'claude-sonnet-5-5',
+  gemini: 'gemini-3.6-flash',
+}
+
+const KEYS: Record<Provider, string> = {
+  openai: 'OPENAI_API_KEY',
+  claude: 'ANTHROPIC_API_KEY',
+  gemini: 'GEMINI_API_KEY',
+}
+
+// Token counts and cost only. No image or text is kept.
+// costMicros = US dollars x 1,000,000, priced at the model that answered, at the time of the call.
+// unpriced = some billed tokens came from a model with no price in prices.ts: costMicros is short.
+//   unpricedModels = those model names, as reported, recorded when the answer arrives (max 5).
+// assumed = some billed answer did not say which model served it: it was priced as the model
+//   requested, so the cost is an estimate, not a provider-confirmed figure.
+export type Usage = {
+  input: number; output: number; costMicros: number
+  unpriced: boolean; unpricedModels: string[]; assumed: boolean
+}
+export const NO_USAGE: Usage = { input: 0, output: 0, costMicros: 0, unpriced: false, unpricedModels: [], assumed: false }
+const MAX_UNPRICED_NAMES = 5
+const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0)
+const add = (a: Usage, b: Usage): Usage => ({
+  input: a.input + b.input, output: a.output + b.output, costMicros: a.costMicros + b.costMicros,
+  unpriced: a.unpriced || b.unpriced,
+  unpricedModels: [...new Set([...a.unpricedModels, ...b.unpricedModels])].slice(0, MAX_UNPRICED_NAMES),
+  assumed: a.assumed || b.assumed,
+})
+type Served = { name: string; assumed: boolean }
+function used(model: Served, input: number, output: number): Usage {
+  const usd = costUsd(model.name, new Date().toISOString().slice(0, 10), input, output)
+  const billed = input + output > 0
+  const unpriced = usd === null && billed
+  return {
+    input, output, costMicros: usd === null ? 0 : Math.round(usd * 1e6),
+    unpriced, unpricedModels: unpriced ? [model.name] : [], assumed: billed && model.assumed,
+  }
+}
+/** The model the provider says answered, or the one requested (assumed) when it does not say. */
+const served = (reported: unknown, requested: string): Served =>
+  typeof reported === 'string' && reported.trim()
+    ? { name: reported.trim().slice(0, 100), assumed: false }
+    : { name: requested, assumed: true }
+
+export type VisionErrorKind = 'configuration' | 'unreadable' | 'provider'
+export class VisionError extends Error {
+  constructor(public kind: VisionErrorKind, public usage: Usage = NO_USAGE, public model: string | null = null) {
+    super(kind)
+  }
+}
+
+/** Reads a comma list such as "claude,gemini,openai". Unknown names are skipped; empty → openai. */
+export function providerChain(value: string | undefined): Provider[] {
+  const list = (value ?? '').split(',').map((s) => s.trim().toLowerCase())
+    .filter((s): s is Provider => (PROVIDERS as readonly string[]).includes(s))
+  const unique = [...new Set(list)]
+  return unique.length ? unique : ['openai']
+}
+
+/** Providers in the chain that have a key set. */
+export function configured(chain: Provider[]): Provider[] {
+  return chain.filter((p) => !!process.env[KEYS[p]])
+}
+
+export type VisionRequest = {
+  providers: Provider[]
+  prompt: string
+  image: string          // base64
+  mime: string
+  /** JSON schema for structured output. Without it the reply is free text. */
+  schema?: Record<string, unknown>
+  /** OpenAI image detail. */
+  detail: 'low' | 'high' | 'auto'
+  /** OpenAI output cap (Claude and Gemini use their own caps below). */
+  maxTokens: number
+  /** Total time for the whole chain. */
+  timeoutMs: number
+}
+export type VisionResult = { text: string; usage: Usage; model: string }
+
+// HTTPS only, or loopback in local staging (fake provider).
+function baseUrl(envName: string, fallback: string): string {
+  const url = new URL(process.env[envName] || fallback)
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) {
+    throw new VisionError('configuration')
+  }
+  return url.origin
+}
+
+type Attempt = (req: VisionRequest, key: string, signal: AbortSignal) => Promise<VisionResult>
+
+const openai: Attempt = async (req, key, signal) => {
+  const model = MODELS.openai
+  const res = await fetch(baseUrl('OPENAI_BASE_URL', 'https://api.openai.com') + '/v1/chat/completions', {
+    method: 'POST', redirect: 'error', cache: 'no-store', signal,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model, max_tokens: req.maxTokens,
+      ...(req.schema ? { response_format: { type: 'json_object' } } : {}),
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: req.prompt },
+        { type: 'image_url', image_url: { url: `data:${req.mime};base64,${req.image}`, detail: req.detail } },
+      ] }],
+    }),
+  })
+  if (res.status === 400) throw new VisionError('unreadable', NO_USAGE, model)
+  if (!res.ok) throw new VisionError('provider', NO_USAGE, model)
+  const data = await res.json().catch(() => null)
+  const actual = served(data?.model, model)
+  const usage = used(actual, count(data?.usage?.prompt_tokens), count(data?.usage?.completion_tokens))
+  const text = data?.choices?.[0]?.message?.content
+  if (typeof text !== 'string') throw new VisionError('provider', usage, actual.name)
+  return { text, usage, model: actual.name }
+}
+
+const claude: Attempt = async (req, key, signal) => {
+  const model = MODELS.claude
+  const client = new Anthropic({
+    apiKey: key, baseURL: baseUrl('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'), maxRetries: 0,
+  })
+  let res
+  try {
+    res = await client.beta.messages.create({
+      model, max_tokens: 1024,
+      // Extraction needs no reasoning: between_tools turns thinking off on Sonnet 5.5.
+      thinking: { type: 'between_tools' },
+      // A policy decline is retried on the fallback model inside the same call.
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      ...(req.schema ? { output_config: { format: { type: 'json_schema', schema: req.schema } } } : {}),
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: req.mime as 'image/jpeg', data: req.image } },
+        { type: 'text', text: req.prompt },
+      ] }],
+    }, { signal })
+  } catch (e) {
+    if (e instanceof Anthropic.BadRequestError) throw new VisionError('unreadable', NO_USAGE, model)
+    if (e instanceof Anthropic.APIError || e instanceof Error) throw new VisionError('provider', NO_USAGE, model)
+    throw e
+  }
+  // A fallback model may have served the call: price and record the model that answered.
+  const actual = served(res.model, model)
+  const usage = used(actual, count(res.usage?.input_tokens), count(res.usage?.output_tokens))
+  if (res.stop_reason === 'refusal') throw new VisionError('provider', usage, actual.name)
+  const text = res.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('')
+  if (!text) throw new VisionError('provider', usage, actual.name)
+  return { text, usage, model: actual.name }
+}
+
+const gemini: Attempt = async (req, key, signal) => {
+  const model = MODELS.gemini
+  const res = await fetch(`${baseUrl('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com')}/v1beta/models/${model}:generateContent`, {
+    method: 'POST', redirect: 'error', cache: 'no-store', signal,
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [
+        { inline_data: { mime_type: req.mime, data: req.image } },
+        { text: req.prompt },
+      ] }],
+      generationConfig: {
+        ...(req.schema ? { responseMimeType: 'application/json', responseJsonSchema: req.schema } : {}),
+        thinkingConfig: { thinkingLevel: 'low' }, maxOutputTokens: 2048,
+      },
+    }),
+  })
+  if (res.status === 400) throw new VisionError('unreadable', NO_USAGE, model)
+  if (!res.ok) throw new VisionError('provider', NO_USAGE, model)
+  const data = await res.json().catch(() => null)
+  const meta = data?.usageMetadata
+  const actual = served(data?.modelVersion, model)
+  // Thinking tokens are billed as output.
+  const usage = used(actual, count(meta?.promptTokenCount), count(meta?.candidatesTokenCount) + count(meta?.thoughtsTokenCount))
+  const parts: unknown = data?.candidates?.[0]?.content?.parts
+  const text = Array.isArray(parts)
+    ? parts.filter((p) => p && !p.thought && typeof p.text === 'string').map((p) => p.text as string).join('')
+    : ''
+  if (!text) throw new VisionError('provider', usage, actual.name)
+  return { text, usage, model: actual.name }
+}
+
+const ATTEMPTS: Record<Provider, Attempt> = { openai, claude, gemini }
+
+/**
+ * Runs the chain. On failure the error carries the tokens billed by every attempt and the
+ * last model tried (the one that answered, when a reply came back), so a failed job still
+ * records its cost. HTTP errors carry no usage: providers do not bill them.
+ */
+export async function readImage(req: VisionRequest): Promise<VisionResult> {
+  const chain = configured(req.providers)
+  if (!chain.length) throw new VisionError('configuration')
+  const deadline = Date.now() + req.timeoutMs
+  let spent = NO_USAGE
+  let last: VisionError = new VisionError('provider')
+  for (const provider of chain) {
+    const left = deadline - Date.now()
+    if (left < 1000) break
+    try {
+      const out = await ATTEMPTS[provider](req, process.env[KEYS[provider]]!, AbortSignal.timeout(left))
+      return { ...out, usage: add(spent, out.usage) }
+    } catch (e) {
+      const err = e instanceof VisionError ? e : new VisionError('provider', NO_USAGE, MODELS[provider])
+      spent = add(spent, err.usage)
+      last = new VisionError(err.kind, spent, err.model ?? MODELS[provider])
+    }
+  }
+  throw last
+}

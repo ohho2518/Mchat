@@ -75,6 +75,7 @@ export async function POST(req: Request) {
   }
   const amountSatang = Math.round(amount * 100)
 
+  let pendingId: string | undefined
   try {
     const stripe = getStripe()
 
@@ -117,6 +118,7 @@ export async function POST(req: Request) {
     })
 
     // ── metadata ผูกกับทั้ง session, subscription, invoice ─────────────────────
+    pendingId = payment.id
     const metadata: Record<string, string> = {
       paymentId: payment.id,
       userId,
@@ -208,8 +210,17 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ url: checkoutUrl })
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Stripe checkout error'
-    console.error('Stripe checkout error:', err)
-    return NextResponse.json({ error: msg }, { status: 500 })
+    const authFailed = err instanceof Error && 'statusCode' in err && err.statusCode === 401
+    if (authFailed && pendingId) {
+      await prisma.payment.updateMany({
+        where: { id: pendingId, status: 'pending', stripeSessionId: null },
+        data: { status: 'failed' },
+      }).catch(() => console.error('Could not mark failed checkout'))
+    }
+    console.error(authFailed ? 'Stripe authentication failed' : 'Checkout creation failed')
+    return NextResponse.json(
+      { error: 'ไม่สามารถเริ่มชำระเงินได้ กรุณาลองใหม่ภายหลัง' },
+      { status: authFailed ? 503 : 500 },
+    )
   }
 }

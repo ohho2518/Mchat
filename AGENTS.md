@@ -48,6 +48,18 @@ Your job: develop, maintain, debug, refactor, document, and improve this project
 3. **ห้ามก๊อบไฟล์ canon กลับเข้ามาในโปรเจกต์นี้** ไม่ว่าด้วยเหตุผลใด
 <!-- CANON-POINTER:END -->
 
+<!-- CENTER-PROTOCOL-POINTER:START — ต้นฉบับ 0_CORE\CENTER._Protocol\POINTER_BLOCK_CENTER.md · ห้ามแก้เฉพาะในโครงการนี้ -->
+## 📐 มาตรฐานกลาง (CENTER._Protocol) — ต้องตรวจทุกครั้งก่อนเริ่มงาน
+
+ทุก session ที่ทำงานในโครงการนี้ **ต้องเปิด `D:\Dev_Proj\0_CORE\CENTER._Protocol\README.md` ก่อนเริ่มงาน** แล้วทำให้โครงการนี้ตรงกับโปรโตคอลกลางล่าสุด
+
+1. **เทียบ** ตารางใน README กับหัวข้อ `## 📐 โปรโตคอลกลางที่ทำตามแล้ว` ใน `PROJECT_STATUS.md` ของโครงการนี้
+2. **มีโปรโตคอลใหม่ หรือขึ้นเวอร์ชันใหม่** ที่เกี่ยวกับโครงการนี้ → อ่านจากต้นฉบับ แล้วปรับโครงการให้ตรง (หรือบันทึกเหตุผลถ้ายกเว้น)
+3. **บันทึก** ในหัวข้อนั้นของ PROJECT_STATUS: `PROTOCOL-xxx · เวอร์ชันที่ทำตาม · วันที่ · หมายเหตุ/ข้อยกเว้น` (ยังไม่มีหัวข้อ → สร้าง)
+4. งานที่ต้องเปิดโปรโตคอลก่อนเสมอ: รับเงิน/QR → 005 · 006 · LINE Login → 003 · สมาชิก/สิทธิ์หลังจ่าย → 001 · Affiliate → 002 · วางแผน/ส่งงาน → 004 · **ขึ้นเลขเวอร์ชัน/ปล่อยงาน → 007**
+5. อ่านจากต้นฉบับเท่านั้น — **ห้ามคัดลอกเอกสารโปรโตคอลมาไว้ในโครงการ** · เจอข้อผิดในโปรโตคอล → แก้ที่ต้นฉบับ (สำรองก่อน)
+<!-- CENTER-PROTOCOL-POINTER:END -->
+
 ---
 
 ## 3. Project Overview
@@ -136,6 +148,10 @@ API_KEY=required, secret, do not commit
 ---
 
 ## 8. Architecture Notes
+
+- TF1.3: PostgreSQL trigger taxflow_change จำเป็นสำหรับคิวแม้ใช้ db push ดู docs/plan/TF1-Transaction-Sync.md ก่อนเปลี่ยนเส้นทางบันทึกเงิน
+
+- TF1: MChat เป็นเจ้าของ session และ TaxFlowConnection ส่วน TaxFlow เป็นเจ้าของพื้นที่ภาษี ดู docs/plan/TF1-Workspace.md และ tests/tf0/staging/README.md ก่อนแก้การเชื่อม
 
 <!-- Fill after inspection -->
 

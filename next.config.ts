@@ -5,6 +5,9 @@ const pkg = require('./package.json') as { version: string }
 
 const isDev = process.env.NODE_ENV !== 'production'
 
+// TF2.1 direct document upload. Read at build time, like the other headers.
+const taxflowOrigin = process.env.TAXFLOW_PUBLIC_URL ? new URL(process.env.TAXFLOW_PUBLIC_URL).origin : ''
+
 const csp = [
   "default-src 'self'",
   // Next.js needs 'unsafe-inline'; Omise.js loaded from CDN; 'unsafe-eval' for dev HMR only
@@ -16,7 +19,7 @@ const csp = [
   // blob: for resized slip images before OCR upload
   "img-src 'self' data: blob:",
   // Omise API + WebSocket
-  "connect-src 'self' https://api.omise.co https://vault.omise.co wss://ws.omise.co",
+  `connect-src 'self' https://api.omise.co https://vault.omise.co wss://ws.omise.co${taxflowOrigin ? ' ' + taxflowOrigin : ''}`,
   // Omise 3DS redirect iframe
   "frame-src https://secure.omise.co",
   "object-src 'none'",
@@ -35,10 +38,13 @@ const securityHeaders = [
   { key: 'Content-Security-Policy',  value: csp },
 ]
 
+// All compiler workers must render the same timestamp, even across a minute boundary.
+process.env.NEXT_PUBLIC_BUILD_TIME ??= new Date().toISOString()
+
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_APP_VERSION: pkg.version,
-    NEXT_PUBLIC_BUILD_TIME:  new Date().toISOString(),
+    NEXT_PUBLIC_BUILD_TIME:  process.env.NEXT_PUBLIC_BUILD_TIME,
   },
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }]

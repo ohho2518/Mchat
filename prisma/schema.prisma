@@ -45,6 +45,7 @@ model User {
   createdAt          DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  taxFlowConnection TaxFlowConnection?
   accounts          Account[]
   categories        Category[]
   transactions      Transaction[]
@@ -61,6 +62,73 @@ model User {
   commissionsEarned Commission[]  @relation("CommissionReferrer")
   payoutRequests    PayoutRequest[]
   consents          UserConsent[]
+  taxOcrJobs        TaxOcrJob[]
+  taxPilot          TaxPilot?
+}
+
+// TF4 · Pilot cohort for the tax module. Admin adds or removes; the row is kept
+// (removedAt) so who/when stays on record. Paid plan is still required.
+model TaxPilot {
+  userId    String    @id
+  addedBy   String    // admin user id
+  addedAt   DateTime  @default(now())
+  removedAt DateTime?
+  removedBy String?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// TF2.2 · OCR of one TaxFlow document. (userId, documentId) is the idempotency key:
+// quota or credit is charged once per job, in the same transaction that claims it.
+model TaxOcrJob {
+  id         String   @id @default(uuid())
+  userId     String
+  documentId String   // TaxFlow documents.id (UUID)
+  status     String   @default("running") // running | done | failed
+  charge     String?  // tax-quota | credits:N | none (เดิม: quota | credit) — what to refund if the run fails
+  month      String   // quota month that was charged (Thai time, YYYY-MM)
+  attempts   Int      @default(1)
+  fields     Json?    // held only until TaxFlow confirms receipt, then cleared
+  delivered  Boolean  @default(false)
+  inputTokens  Int    @default(0) // TF4 · provider usage summed over attempts (cost, no content)
+  outputTokens Int    @default(0)
+  costMicros Int      @default(0) // US$ x 1,000,000, priced per model at call time (src/lib/ocr/prices.ts)
+  model      String?  // last model that answered, as the provider reports it (else the one requested)
+  costUnpriced Boolean @default(false) // some billed tokens had no price in prices.ts: costMicros is short
+  unpricedModels String[] @default([]) // distinct model names that had no price, as reported (max 20 per job)
+  unpricedModelsTruncated Boolean @default(false) // more distinct names than the cap were seen
+  modelAssumed Boolean @default(false) // some billed answer did not name its model: priced as the model requested
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, documentId])
+}
+
+model TaxSyncOutbox {
+  sourceId     String @id
+  connectionId String
+  revision     Int @default(1)
+  pending      Boolean @default(true)
+  attempts     Int @default(0)
+  availableAt  DateTime @default(now())
+  leaseUntil   DateTime?
+  leaseRevision Int?
+  source       Transaction @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  connection   TaxFlowConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([pending, availableAt])
+}
+
+model TaxFlowConnection {
+  id            String    @id @default(uuid())
+  userId        String    @unique
+  syncEnabled   Boolean   @default(false)
+  outbox        TaxSyncOutbox[]
+  taxflowUserId String?   @unique
+  workspaceId   String?   @unique
+  connectedAt   DateTime?
+  updatedAt     DateTime  @updatedAt
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // ─── User Consents (PDPA) ─────────────────────────────────
@@ -158,6 +226,7 @@ model Transaction {
 
   user     User      @relation(fields: [userId], references: [id])
   category Category? @relation(fields: [categoryId], references: [id])
+  taxSync  TaxSyncOutbox?
   transfer Transfer?
 }
 
@@ -244,6 +313,7 @@ model UsageQuota {
   userId    String
   month     String   // "2026-06" (Thai timezone YYYY-MM)
   ocrCount  Int      @default(0)
+  taxOcrCount Int    @default(0) // OCR เอกสารภาษี (TaxOcrJob) แยกจาก ocrCount ของสลิป
   updatedAt DateTime @updatedAt
 
   user      User     @relation(fields: [userId], references: [id])

@@ -1,5 +1,18 @@
 # CLAUDE.md
 
+<!-- CENTER-PROTOCOL-POINTER:START — ต้นฉบับ 0_CORE\CENTER._Protocol\POINTER_BLOCK_CENTER.md · ห้ามแก้เฉพาะในโครงการนี้ -->
+## 📐 มาตรฐานกลาง (CENTER._Protocol) — ต้องตรวจทุกครั้งก่อนเริ่มงาน
+
+ทุก session ที่ทำงานในโครงการนี้ **ต้องเปิด `D:\Dev_Proj\0_CORE\CENTER._Protocol\README.md` ก่อนเริ่มงาน** แล้วทำให้โครงการนี้ตรงกับโปรโตคอลกลางล่าสุด
+
+1. **เทียบ** ตารางใน README กับหัวข้อ `## 📐 โปรโตคอลกลางที่ทำตามแล้ว` ใน `PROJECT_STATUS.md` ของโครงการนี้
+2. **มีโปรโตคอลใหม่ หรือขึ้นเวอร์ชันใหม่** ที่เกี่ยวกับโครงการนี้ → อ่านจากต้นฉบับ แล้วปรับโครงการให้ตรง (หรือบันทึกเหตุผลถ้ายกเว้น)
+3. **บันทึก** ในหัวข้อนั้นของ PROJECT_STATUS: `PROTOCOL-xxx · เวอร์ชันที่ทำตาม · วันที่ · หมายเหตุ/ข้อยกเว้น` (ยังไม่มีหัวข้อ → สร้าง)
+4. งานที่ต้องเปิดโปรโตคอลก่อนเสมอ: รับเงิน/QR → 005 · 006 · LINE Login → 003 · สมาชิก/สิทธิ์หลังจ่าย → 001 · Affiliate → 002 · วางแผน/ส่งงาน → 004 · **ขึ้นเลขเวอร์ชัน/ปล่อยงาน → 007**
+5. อ่านจากต้นฉบับเท่านั้น — **ห้ามคัดลอกเอกสารโปรโตคอลมาไว้ในโครงการ** · เจอข้อผิดในโปรโตคอล → แก้ที่ต้นฉบับ (สำรองก่อน)
+<!-- CENTER-PROTOCOL-POINTER:END -->
+
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ---
@@ -25,7 +38,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Payment | Stripe Checkout (บัตร + PromptPay, THB) — ช่องทางหลัก · Omise + manual PromptPay — สำรอง |
 | Database | Supabase PostgreSQL + Prisma ORM v6 |
 | Voice | Web Speech API built-in (lang=th-TH) |
-| OCR | OpenAI GPT-4o-mini (`gpt-4o-mini`, vision detail:low) |
+| OCR | `src/lib/ocr/vision.ts` เลือกผู้ให้บริการตามลำดับใน env: OpenAI `gpt-4o-mini` (ค่าเริ่มต้น) · Claude `claude-sonnet-5-5` (@anthropic-ai/sdk) · Gemini `gemini-3.6-flash` (REST) |
 | Export | xlsx + papaparse |
 | PWA | public/manifest.json + public/sw.js + src/app/PwaRegister.tsx |
 | Package manager | npm |
@@ -205,7 +218,10 @@ DATABASE_URL="postgresql://..."       # Supabase pooler URL — ใช้สำ�
 DIRECT_URL="postgresql://..."         # Supabase direct URL — ใช้สำหรับ prisma migrate เท่านั้น
 NEXTAUTH_SECRET="..."                 # generate: openssl rand -base64 32
 NEXTAUTH_URL="http://localhost:3000"  # production: https://mchat-git-main-vinit-deekhanu-s-projects.vercel.app
-ANTHROPIC_API_KEY="sk-ant-..."        # Anthropic API key — ใช้สำหรับ OCR สลิป (api/parser/ocr)
+OPENAI_API_KEY="sk-..."               # OCR ผู้ให้บริการค่าเริ่มต้น (gpt-4o-mini)
+ANTHROPIC_API_KEY="sk-ant-..."        # OCR ผ่าน Claude (ถ้าอยู่ใน OCR_PROVIDERS / TAXFLOW_OCR_PROVIDERS)
+GEMINI_API_KEY="..."                  # OCR ผ่าน Gemini (เช่นเดียวกัน)
+OCR_PROVIDERS="openai"                # ลำดับผู้ให้บริการ OCR สลิป เช่น "claude,gemini,openai" — ตัวแรกล้ม/ปฏิเสธ/ไม่มี key → ตัวถัดไป
 
 # Payment — Stripe เป็นช่องทางหลัก (ถ้าไม่ตั้ง /pricing จะ fallback manual PromptPay)
 STRIPE_SECRET_KEY="sk_test_..."       # สร้าง Checkout Session + verify webhook
@@ -253,7 +269,7 @@ Type detection priority (fixed): **transfer > debt > expense > income**
 User กดปุ่มกล้อง → เลือกรูป/ถ่ายภาพ
   → SlipUploadButton resize → POST /api/parser/ocr
   → route ดึง Account.name ทั้งหมดของ user จาก DB
-  → ส่งชื่อบัญชีไปใน prompt → GPT-4o-mini อ่านสลิป
+  → ส่งชื่อบัญชีไปใน prompt → readImage() ตามลำดับ OCR_PROVIDERS (ค่าเริ่มต้น gpt-4o-mini) อ่านสลิป
   → return { text, holderName }
   → ChatInput เก็บ holderName ไว้ใน pendingHolder state
   → User Submit → handleSubmit(text, holderName)
@@ -269,7 +285,7 @@ User กดปุ่มกล้อง → เลือกรูป/ถ่าย
 - Soft delete เท่านั้น: `status = 'deleted'` (ห้าม hard delete Transaction)
 - ทุก query filter: `status: { not: 'deleted' }`
 - Transfer/Debt type ไม่นับใน dashboard sum (filter `type: { in: ['income','expense'] }`)
-- Schema มี model: `User`, `Account`, `Category`, `CategoryKeyword`, `Transaction`, `Transfer`, `Debt`, `AppEvent`, `Feedback`, `OcrCorrection`, `ReferralCode`, `Referral`, `Commission`, `PayoutRequest`, `SiteSetting`, `UsageQuota`, `Payment`
+- Schema มี model: `User`, `Account`, `Category`, `CategoryKeyword`, `Transaction`, `Transfer`, `Debt`, `AppEvent`, `Feedback`, `OcrCorrection`, `ReferralCode`, `Referral`, `Commission`, `PayoutRequest`, `SiteSetting`, `UsageQuota`, `Payment`, `TaxFlowConnection`, `TaxSyncOutbox`, `TaxOcrJob`, `TaxPilot`
 - `Transaction` มี field `holderName` (String?) — ชื่อคู่ค้าจากสลิป OCR
 - `User` มี field `plan` (FREE/PRO/MAX), `planExpiresAt`, `stripeCustomerId`, `stripeSubscriptionId`, `subscriptionStatus` (auto-renew)
 - `Payment` มี `stripeSessionId`, `stripeSubscriptionId`, `stripeInvoiceId` (unique — กัน webhook เติม renewal ซ้ำ)
@@ -277,6 +293,18 @@ User กดปุ่มกล้อง → เลือกรูป/ถ่าย
 - CRUD API+UI ครบ: accounts, transfers, debts
 
 ---
+
+### TaxFlow (TF1–TF4 · Local Staging เท่านั้น · ปิดเป็นค่าเริ่มต้น)
+- หน้า `src/app/tax/page.tsx` + `src/components/tax/TaxDocuments.tsx` · API `api/taxflow/` (เชื่อม/ซิงก์) และ `api/taxflow/documents/` (ตั๋วอัปโหลด, ลิงก์อ่าน, รายการ)
+- `src/lib/taxSync.ts` คิว TaxSyncOutbox (trigger + lease 30 วิ) · `src/lib/taxflowFiles.ts` ตั๋ว HMAC อายุ 60 วิ
+- `api/taxflow/evidence/` + `src/components/tax/TaxEvidence.tsx` จับคู่เอกสารกับรายการ (TF2.3) — คำนวณที่ TaxFlow จากค่าที่ยืนยันแล้วเท่านั้น · GET ต้องมี `?month=YYYY-MM` (≤200 รายการ/เดือน, flag `truncated`)
+- `api/taxflow/months/` + `src/components/tax/TaxMonths.tsx` ปิดเดือน (TF2.4) — snapshot แบบเพิ่มอย่างเดียว + SHA-256 ที่ TaxFlow (`mchat_month_closes`) · คิว TaxSyncOutbox ค้างในเดือนนั้น → 409 `pending-sync` · ส่งออก CSV จาก snapshot · คิวค้างของ connection นั้น**เดือนใดก็ได้** → 409 (รายการย้ายเดือนกระทบทั้งสองเดือน คิวไม่เก็บเดือนเดิม)
+- `api/taxflow/annual/` + `src/components/tax/TaxAnnual.tsx` ภาษีรายปี (TF3) — MChat ไม่คำนวณภาษี TaxFlow คำนวณจากไฟล์กฎ `backend/app/modules/tax/rules/th-pit-<พ.ศ.>.json` ที่ลงนามแล้วเท่านั้น (approval.json ตรง SHA-256 + cases ผ่าน) ห้ามใช้กฎปีอื่นแทน ห้ามแก้ไฟล์กฎโดยไม่ผ่านผู้เชี่ยวชาญ · flag `TAXFLOW_ANNUAL_ENABLED`
+- `src/lib/taxOcr.ts` + `src/lib/taxOcrJob.ts` OCR เอกสารภาษี: model `TaxOcrJob` unique (userId, documentId) = หักโควต้า/เครดิตครั้งเดียวต่อ job, ล้มเหลวคืนในธุรกรรมเดียวกัน · โควต้าแยกจากสลิป: `UsageQuota.taxOcrCount` เทียบ `PLAN_LIMITS[plan].taxOcrPerMonth` (Pro 20 · Max 100) เกินแล้วหัก `TAX_OCR_CREDIT_COST` (2) เครดิตต่อเอกสาร · `TaxOcrJob.charge` = `tax-quota` | `credits:N` | `none` (ค่าเดิม `quota`/`credit` คืนเข้าโควต้าสลิป/1 เครดิต)
+- ไฟล์เอกสารส่งตรงจากเบราว์เซอร์ไป TaxFlow ไม่ผ่าน MChat · `TAXFLOW_PUBLIC_URL` ต้องตั้งตอน build (CSP connect-src)
+- ⚠️ SQL ดิบที่เทียบคอลัมน์ `timestamp` (ไม่มี zone) ห้าม bind JS `Date` ตรง ๆ — Prisma ส่งเป็น timestamptz แล้วถูกแปลงตาม TimeZone ของ session ให้ใช้ `${d.toISOString()}::timestamptz AT TIME ZONE 'UTC'`
+- กลุ่มนำร่อง (TF4): `src/lib/taxPilot.ts` + model `TaxPilot` (เก็บ removedAt ไม่ลบแถว) ตรวจใน `linkedWorkspace()` และ `/api/taxflow` ก่อนตรวจแผน คนนอกกลุ่ม → 403 `pilot` คิวซิงก์ถูกพัก · พัก/ยกเลิกเชื่อมต่อทำได้เสมอ · แอดมิน `api/admin/taxflow/` + `src/components/tax/TaxPilotAdmin.tsx` (เพิ่ม/ถอด + ต้นทุน OCR จาก `TaxOcrJob.costMicros` แยกตาม `TaxOcrJob.model`) · `TAXFLOW_PILOT_ONLY` ค่าอื่นที่ไม่ใช่ `"false"` = จำกัดกลุ่ม · `TaxOcrJob.model` = รุ่นที่ผู้ให้บริการรายงานว่าตอบจริง ราคาหาด้วย `priceKey()` = ชื่อใน `PRICES` หรือชื่อ snapshot ที่ยืนยันกับเอกสารผู้ให้บริการแล้วใน `SNAPSHOTS` เท่านั้น (ตรวจด้วย `Object.hasOwn`) ชื่ออื่นไม่คิดราคา · เพิ่มชื่อใน `SNAPSHOTS` ได้เมื่อยืนยันว่าเป็นรุ่นเดียวกันราคาเดียวกัน · `TaxOcrJob.unpricedModels` เก็บชื่อที่ไม่พบราคา ณ ตอนรับคำตอบ (ไม่หายเมื่อ retry · ไม่ซ้ำ · สูงสุด 20 ชื่อต่องาน เกิน → `unpricedModelsTruncated`) · ต้นทุน OCR หน้า admin คำนวณใน `src/lib/taxOcrStats.ts` (`ocrStats()`) ใน transaction RepeatableRead เดียว (ยอดรวม แถวรายรุ่น ชื่อที่ไม่มีราคา assumedJobs เป็นภาพเวลาเดียวกัน) นับชื่อที่ไม่มีราคาจากทุกงานของเดือน อ่านทีละ 1,000 แถวด้วย `id > lastId` (ห้ามใช้ cursor + skip: แถวท้ายหน้าที่ย้ายเดือนทำให้ข้ามแถวถัดไป) แล้วแสดง 20 อันดับแรก · ทดสอบกับฐานจริงใน staging `tests/tf4/ocr_stats_db.test.ts` (stage.py เรียกให้) · `modelAssumed` = มีคำตอบที่ไม่ระบุชื่อรุ่น ราคาคิดตามรุ่นที่ขอ (ประมาณการ) · หน้า admin จัดแถวรายรุ่นตามรุ่นสุดท้ายของงาน และแสดงชื่อรุ่นเป็นข้อความเท่านั้น ห้ามใช้เป็น key ของ object ไม่พบราคา → `costUnpriced=true` และหน้า admin แจ้งว่าต้นทุนไม่ครบ · งาน OCR ค้าง (running > 2 นาที) ถูกปิดและคืนสิทธิ์ใน transaction แยกก่อนหักใหม่
+- Flags: `TAXFLOW_ENABLED`, `TAXFLOW_SYNC_ENABLED`, `TAXFLOW_DOCUMENTS_ENABLED`, `TAXFLOW_ANNUAL_ENABLED`, `TAXFLOW_PILOT_ONLY`, `NEXT_PUBLIC_TAXFLOW_ENABLED` · ผู้ให้บริการ OCR เอกสารภาษี `TAXFLOW_OCR_PROVIDERS` (เช่น `claude,gemini,openai`, ค่าเริ่มต้น openai) · ราคาต่อรุ่นอยู่ใน `src/lib/ocr/prices.ts` คิดตอนเรียกแล้วเก็บเป็น `costMicros` ต่อ job · ทดสอบ chain `npx tsx tests/tf4/ocr_providers.test.ts` · ทดสอบ `tests/tf0/staging/` · แผน `docs/plan/TF1-*.md`, `TF2-Documents.md`, `TF3-Annual.md`, `TF4-Pilot.md`
 
 ### Keep-alive / Cron
 - Supabase free tier **pause project เมื่อไม่มี activity 7 วัน** → ทุก DB query พัง (เกิดจริง 2026-07-06)
@@ -338,11 +366,12 @@ User กดปุ่มกล้อง → เลือกรูป/ถ่าย
 | เพิ่ม API endpoint | `src/app/api/<group>/route.ts` + validator ใน `src/lib/validators/` |
 | เพิ่ม DB field | `prisma/schema.prisma` → `npx prisma migrate dev` → อัปเดต types |
 | แก้ OCR prompt | `src/app/api/parser/ocr/route.ts` → buildPrompt() |
+| เพิ่ม/เปลี่ยนผู้ให้บริการหรือราคา OCR | `src/lib/ocr/vision.ts` (MODELS) + `src/lib/ocr/prices.ts` |
 | เพิ่ม parser keyword | `src/data/seedCategories.ts` (keywords array) → re-seed |
 | แก้ parser logic | `src/lib/parser/*.ts` → รัน test ด้วย `npx tsx tests/parser/...` |
 | แก้ dashboard chart | `src/components/dashboard/` + `src/app/api/dashboard/*/route.ts` |
 | Export ข้อมูล | `src/lib/export/exportExcel.ts` หรือ `exportCsv.ts` |
-| แก้ plan limits | `src/lib/features.ts` → PLAN_LIMITS |
+| แก้ plan limits | `src/lib/features.ts` → PLAN_LIMITS (`ocrPerMonth` สลิป · `taxOcrPerMonth` เอกสารภาษี · `TAX_OCR_CREDIT_COST`) |
 | แก้ commission rates | `src/lib/commission.ts` → COMMISSION_TABLE |
 | แก้ Omise integration | `src/lib/omise.ts` + `src/app/api/omise/` |
 | แก้ referral logic | `src/lib/referral.ts` + `src/app/api/referral/` |
