@@ -91,6 +91,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
     }
 
+    if (parsed.data.type === 'transfer') {
+      return NextResponse.json({ error: 'กรุณาเลือกบัญชีผ่านเมนูโอนเงิน' }, { status: 400 })
+    }
+
     const { transactionDate, ...rest } = parsed.data
 
     const transaction = await prisma.transaction.create({

@@ -29,6 +29,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
     }
 
+    if (parsed.data.type === 'transfer' && existing.type !== 'transfer') {
+      return NextResponse.json({ error: 'กรุณาสร้างรายการผ่านเมนูโอนเงิน' }, { status: 400 })
+    }
+
     const { transactionDate, ...rest } = parsed.data
 
     const updated = await prisma.transaction.update({

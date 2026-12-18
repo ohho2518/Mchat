@@ -8,6 +8,7 @@ import { Spinner }  from '@/components/ui/Spinner'
 import type { Account } from '@/types/account'
 
 interface TransferFormProps {
+  initial?: { amount: number | null; transferDate: string; description: string }
   open:     boolean
   onClose:  () => void
   onSave:   (data: {
@@ -23,34 +24,30 @@ const ACCOUNT_TYPE_ICON: Record<string, string> = {
   cash: '💵', bank: '🏦', wallet: '👛', business: '🏪', farm: '🌾', other: '💳',
 }
 
-export function TransferForm({ open, onClose, onSave }: TransferFormProps) {
+export function TransferForm(props: TransferFormProps) {
+  return props.open ? <TransferEditor {...props} /> : null
+}
+
+function TransferEditor({ onClose, onSave, initial }: TransferFormProps) {
   const [accounts,       setAccounts]       = useState<Account[]>([])
-  const [loadingAccounts, setLoadingAccounts] = useState(false)
+  const [loadingAccounts, setLoadingAccounts] = useState(true)
   const [fromAccountId,  setFromAccountId]  = useState('')
   const [toAccountId,    setToAccountId]    = useState('')
-  const [amount,         setAmount]         = useState('')
-  const [transferDate,   setTransferDate]   = useState(format(new Date(), 'yyyy-MM-dd'))
-  const [description,    setDescription]    = useState('')
+  const [amount,         setAmount]         = useState(String(initial?.amount ?? ''))
+  const [transferDate,   setTransferDate]   = useState(initial?.transferDate ?? format(new Date(), 'yyyy-MM-dd'))
+  const [description,    setDescription]    = useState(initial?.description ?? '')
   const [saving,         setSaving]         = useState(false)
   const [error,          setError]          = useState<string | null>(null)
 
   useEffect(() => {
-    if (!open) return
-    setLoadingAccounts(true)
     fetch('/api/accounts')
       .then((r) => r.json())
-      .then((data: Account[]) => setAccounts(data))
+      .then((data: Account[]) => setAccounts(Array.isArray(data) ? data : []))
       .catch(() => {})
       .finally(() => setLoadingAccounts(false))
-  }, [open])
+  }, [])
 
-  const reset = () => {
-    setFromAccountId(''); setToAccountId(''); setAmount('')
-    setTransferDate(format(new Date(), 'yyyy-MM-dd'))
-    setDescription(''); setError(null)
-  }
-
-  const close = () => { reset(); onClose() }
+  const close = onClose
 
   const handleSubmit = async () => {
     setError(null)
@@ -72,19 +69,18 @@ export function TransferForm({ open, onClose, onSave }: TransferFormProps) {
     }
   }
 
-  if (!open) return null
 
   const toOptions = accounts.filter((a) => a.id !== fromAccountId)
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center px-4 pb-4 sm:items-center">
-      <div className="absolute inset-0 bg-black/40" onClick={close} />
+      <div className="absolute inset-0 bg-black/40" onClick={saving ? undefined : close} />
       <div className="relative w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
 
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-semibold text-gray-800">โอนเงินระหว่างบัญชี</h3>
-          <button onClick={close} className="text-gray-400 hover:text-gray-600">
+          <button onClick={saving ? undefined : close} className="text-gray-400 hover:text-gray-600">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -163,7 +159,7 @@ export function TransferForm({ open, onClose, onSave }: TransferFormProps) {
             {error && <p className="text-xs text-red-500">{error}</p>}
 
             <div className="flex gap-2 pt-1">
-              <Button variant="ghost" className="flex-1" onClick={close}>ยกเลิก</Button>
+              <Button variant="ghost" className="flex-1" onClick={saving ? undefined : close}>ยกเลิก</Button>
               <Button className="flex-1" onClick={handleSubmit} disabled={saving}>
                 {saving ? 'กำลังบันทึก...' : 'บันทึกการโอน'}
               </Button>

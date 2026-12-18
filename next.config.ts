@@ -35,10 +35,13 @@ const securityHeaders = [
   { key: 'Content-Security-Policy',  value: csp },
 ]
 
+// All compiler workers must render the same timestamp, even across a minute boundary.
+process.env.NEXT_PUBLIC_BUILD_TIME ??= new Date().toISOString()
+
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_APP_VERSION: pkg.version,
-    NEXT_PUBLIC_BUILD_TIME:  new Date().toISOString(),
+    NEXT_PUBLIC_BUILD_TIME:  process.env.NEXT_PUBLIC_BUILD_TIME,
   },
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }]

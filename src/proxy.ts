@@ -52,6 +52,7 @@ export default withAuth(
         const { pathname } = req.nextUrl
 
         // Public routes — no token required
+        if (pathname === '/logo.png') return true
         if (PUBLIC_PREFIXES.some(p => pathname.startsWith(p))) return true
 
         // Everything else requires a valid session token

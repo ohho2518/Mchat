@@ -268,7 +268,7 @@ Stripe account ใช้ร่วมกับ d_PDFx (`dPRO ai INNOTECH`) — ke
 0. **Supabase free-tier auto-pause** — project pause เมื่อไม่มี activity 7 วัน → ทุก DB query พัง (`FATAL: tenant/user not found`) เกิดจริงเมื่อ 2026-07-06 ทำ production ล่ม
    → บรรเทาแล้วด้วย daily cron + `/api/health` แต่ **ต้องตั้ง uptime monitor ให้ ping จริง** ถึงจะกันได้แน่นอน (หรือ upgrade Supabase Pro)
 
-1. **Transfer จากแชท ≠ Transfer ใน /transfers** — Transaction type=transfer ที่บันทึกจากแชทไม่มี fromAccountId/toAccountId จึงไม่แสดงในหน้า /transfers (ต้องสร้างผ่านหน้า /transfers เท่านั้น)
+1. แก้ในซอร์สแล้ว แชทใช้ฟอร์ม /transfers เพื่อเลือกบัญชีก่อนบันทึก รายการเก่าที่ไม่มีคู่บัญชีคงเดิม
 
 2. **Voice input บน iOS Safari**  
    Web Speech API บน iOS Safari มี behavior แตกต่างจาก Android Chrome เล็กน้อย  

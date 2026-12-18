@@ -64,7 +64,8 @@ export default function SettingsPage() {
   const [editPass, setEditPass] = useState(false)
   const [nameSuccess, setNameSuccess] = useState(false)
   const [passSuccess, setPassSuccess] = useState(false)
-  const [installPrompt, setInstallPrompt] = useState<any>(null)
+  type InstallPrompt = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }
+  const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null)
   const [isInstalled, setIsInstalled] = useState(false)
   const [quota, setQuota] = useState<{
     plan: Plan; ocrCount: number; ocrLimit: number | null; month: string; ocrCredits: number; emailVerified: boolean
@@ -77,11 +78,18 @@ export default function SettingsPage() {
   const [subLoading, setSubLoading] = useState(false)
 
   useEffect(() => {
-    const handler = (e: any) => { e.preventDefault(); setInstallPrompt(e) }
+    const handler = (e: Event) => { e.preventDefault(); setInstallPrompt(e as InstallPrompt) }
+    const installed = () => setIsInstalled(true)
     window.addEventListener('beforeinstallprompt', handler)
-    window.addEventListener('appinstalled', () => setIsInstalled(true))
-    if (window.matchMedia('(display-mode: standalone)').matches) setIsInstalled(true)
-    return () => window.removeEventListener('beforeinstallprompt', handler)
+    window.addEventListener('appinstalled', installed)
+    const frame = requestAnimationFrame(() => {
+      if (window.matchMedia('(display-mode: standalone)').matches) installed()
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('beforeinstallprompt', handler)
+      window.removeEventListener('appinstalled', installed)
+    }
   }, [])
 
   useEffect(() => {
