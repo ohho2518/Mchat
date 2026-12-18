@@ -237,6 +237,7 @@ Stripe account ใช้ร่วมกับ d_PDFx (`dPRO ai INNOTECH`) — ke
 ---
 
 ## In Progress
+- 2026-12-18 **ส่ง branch tf/taxflow-tf1-tf4 เป็น [draft PR #2](https://github.com/ohho2518/Mchat/pull/2) ไป `main`** (13 commits, head `c9153c1`, ไม่มี conflict, ยังไม่มีรีวิวบน GitHub) · ⚠️ Vercel deploy production จาก `main` อัตโนมัติ ต้องสำรองฐาน + รัน migration 11 ตัว + ตั้ง flag ปิดก่อน merge ตาม [TF4-GO Checklist](docs/plan/TF4-GO-Checklist.md) · Preview ของ PR อาจต่อฐาน production ที่ยังไม่ migrate ห้ามใช้ทดสอบกับข้อมูลจริง · ยังไม่ merge/deploy/รัน migration บนฐานจริง
 
 - 2026-12-18 **เกณฑ์ปิดรีวิว Codex ของ branch tf/taxflow-tf1-tf4** (เจ้าของเห็นชอบ) — รอบ 7 (`d12388a..52853ac`) เป็นรอบสุดท้าย · ต้องแก้ก่อน merge เฉพาะ P1 และ P2 ที่กระทบเงิน เครดิต/โควต้า สิทธิ์เข้าถึง หรือความถูกต้องของข้อมูลผู้ใช้ (รายการ ภาษี เอกสาร) · ข้อพบอื่น (รายงานหน้า admin, กรณีขอบที่ยังไม่เกิดกับข้อมูลจริง, P3) บันทึกใน TODO `TF4-PILOT-FOLLOWUP` แก้ช่วง pilot ไม่เปิดรอบรีวิวใหม่ · หยุดเพิ่มความสามารถรายงานต้นทุน OCR จนกว่าจะมีข้อมูล pilot จริง · ผ่านเกณฑ์แล้วไปต่อ TF3-REVIEW → TF4-GO (เจ้าของสั่ง)
 - 2026-12-18 [รีวิวรอบ 7 ช่วง d12388a..52853ac](docs/plan/CODEX-REVIEW-d12388a-52853ac-20261218.md) **ผ่านเกณฑ์** ปิดรีวิว ไม่มีข้อบล็อก merge ทดสอบ PostgreSQL 10/10 · P3 ใน TF4-PILOT-FOLLOWUP · ถัดไป TF3-REVIEW และ TF4-GO รอเจ้าของสั่ง
@@ -271,7 +272,7 @@ Stripe account ใช้ร่วมกับ d_PDFx (`dPRO ai INNOTECH`) — ke
 รอบก่อน [TF1.1–TF1.2](docs/plan/TF1-Workspace.md) ผ่าน Local Staging 2026-12-17 เชื่อมบัญชีและแสดงจำนวนเอกสารเฉพาะพื้นที่ส่วนตัว ทดสอบแยก 2 บัญชีและยกเลิกแล้วเชื่อมใหม่ ไม่มีการซิงก์เงินหรือ deploy
 
 ## Next Recommended Task
-TF2.4 ปิดเดือนเมื่อไม่มีคิวค้างและรายการรอตรวจ snapshot เก็บรหัสหลักฐาน revision และรุ่นกฎ ส่งออกยอดตรง snapshot ก่อน deploy TF1 ต้องใช้ migration 20261217000400_taxflow_lease และวัดปริมาณคิวจริง
+TF4-GO ข้อ 1–3 ตาม [docs/plan/TF4-GO-Checklist.md](docs/plan/TF4-GO-Checklist.md) (เจ้าของรัน: สำรองฐาน → `prisma migrate status` ส่งผลให้ตรวจ → `migrate deploy` → ตั้ง flag ปิดใน Vercel) แล้วจึง merge PR #2 · คู่ขนาน: TF3-REVIEW (ผู้เชี่ยวชาญลงนามกฎ 2569) และ TF4-OCR-DECIDE (เลือกรุ่นแทน gpt-4o-mini ก่อน 2027-01-14)
 [Local Staging](tests/tf0/staging/README.md) ผ่าน Chrome + HTTP/JWT และโอนจากแชท ซ้อม migration/restore ด้วยข้อมูลจำลองแล้ว รอคีย์ Stripe Test ใหม่เพื่อยืนยัน Checkout และทดสอบ OCR จริง ตรวจ CRON_SECRET, RLS และสำรองฐานเป้าหมายก่อน deploy
 
 ## Important Files
