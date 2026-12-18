@@ -39,6 +39,7 @@
   - [x] **TF4-OCR-PROVIDERS** Claude · Done: 2026-12-17 · เพิ่ม Claude Sonnet 5.5 และ Gemini 3.6 Flash เป็นผู้ให้บริการ OCR (สลิปและเอกสารภาษี) เลือกลำดับด้วย `OCR_PROVIDERS` / `TAXFLOW_OCR_PROVIDERS` ตัวแรกล้มส่งต่อตัวถัดไป · เก็บรุ่นและต้นทุนต่องาน · แก้ cleanFields รับ "null" · ค่าเริ่มต้นยัง openai
   - [ ] **TF4-OCR-DECIDE** เจ้าของตั้งลำดับผู้ให้บริการใน production (แนะนำ `TAXFLOW_OCR_PROVIDERS="claude,gemini,openai"`) + ใส่ ANTHROPIC_API_KEY/GEMINI_API_KEY + รัน migration 20261218000100 + 20261218000200 + 20261218000300 + 20261218000400 + OpenAI ประกาศยุติ gpt-4o-mini 2027-01-14 (เลือกรุ่นทดแทน ทดสอบ OCR สลิปและภาษี เพิ่มราคาใน prices.ts ก่อนวันนั้น) + ดูชื่อรุ่นที่ตอบจริงและ unpricedJobs ช่วง pilot แล้วเพิ่ม SNAPSHOTS ที่ยืนยันแล้ว (โควต้าแยกทำแล้ว 2026-12-18: Pro 20 · Max 100 · เกินใช้ 2 เครดิต/เอกสาร) · Owner: เจ้าของ
   - [ ] **TF4-PILOT-FOLLOWUP** ข้อพบรีวิว Codex ที่ไม่ถึงเกณฑ์บล็อก merge (รายงาน admin, กรณีขอบที่ยังไม่เกิดจริง, P3) แก้ช่วง pilot ตามข้อมูลจริง · เกณฑ์อยู่ใน PROJECT_STATUS (2026-12-18) · Owner: ทีมพัฒนา
+    - [ ] P3 [รอบ 7](docs/plan/CODEX-REVIEW-d12388a-52853ac-20261218.md) แยกข้อมูลจำลองใน ocr_stats_db.test.ts ตรวจ hostname และฐานทดสอบ ใช้ prefix เฉพาะรอบและล้างเฉพาะแถวของรอบนั้น
   - Owner: Product + Ops + QA
 
 ## PHASE 1 — Core MVP · ความถูกต้องของรายการ
