@@ -162,21 +162,26 @@ async def verify_pilot(base, origin, password, restart):
               count(*) FILTER (WHERE status='failed') AS failed,
               coalesce(sum("inputTokens"),0) AS i, coalesce(sum("outputTokens"),0) AS o,
               coalesce(sum("costMicros"),0) AS c,
+              coalesce(sum("inputTokens") FILTER (WHERE NOT "costUnpriced"),0) AS pi,
+              coalesce(sum("outputTokens") FILTER (WHERE NOT "costUnpriced"),0) AS po,
+              coalesce(sum("costMicros") FILTER (WHERE NOT "costUnpriced"),0) AS pc,
+              count(*) FILTER (WHERE "costUnpriced") AS unpriced,
               count(*) FILTER (WHERE "inputTokens">0 AND model IS DISTINCT FROM 'gpt-4o-mini') AS other
             FROM "TaxOcrJob" WHERE month=$1""", m)
         assert db["jobs"] > 0 and db["success"] > 0 and db["i"] > 0
         assert (stats["jobs"], stats["success"], stats["failed"], stats["inputTokens"], stats["outputTokens"]) == \
             (db["jobs"], db["success"], db["failed"], db["i"], db["o"])
-        # Every fake answer is priced as gpt-4o-mini ($0.15 / $0.60 per 1M) when it is made.
-        cost = round((db["i"] * 0.15 + db["o"] * 0.60) / 1e6, 6)
-        assert db["other"] == 0 and abs(db["c"] / 1e6 - cost) < 1e-9
+        # Fully priced jobs: every fake answer priced as gpt-4o-mini ($0.15 / $0.60 per 1M).
+        priced = round((db["pi"] * 0.15 + db["po"] * 0.60) / 1e6, 6)
+        assert db["other"] == 0 and abs(db["pc"] / 1e6 - priced) < 1e-9
+        # ocr_check 7c left one job with an unpriced attempt and a priced retry: only the retry is costed.
+        i, o = fake_openai.USAGE
+        assert db["unpriced"] == 1 and db["c"] - db["pc"] == round(i * 0.15 + o * 0.60)
+        cost = round(db["c"] / 1e6, 6)
         assert [b["model"] for b in stats["byModel"]] in (["gpt-4o-mini"], ["gpt-4o-mini", "none"], ["none", "gpt-4o-mini"])
         assert abs(stats["costUsd"] - cost) < 1e-9 and abs(stats["costPerSuccessUsd"] - round(cost / db["success"], 6)) < 1e-9
-        # Every fake answer has a price: nothing marked incomplete. Then one job marked → shown.
-        assert stats["unpricedJobs"] == 0
-        await src.execute("""UPDATE "TaxOcrJob" SET "costUnpriced"=true WHERE id=(SELECT id FROM "TaxOcrJob" WHERE month=$1 LIMIT 1)""", m)
-        assert (await admin.get(f"/api/admin/taxflow?month={m}")).json()["ocr"]["unpricedJobs"] == 1
-        await src.execute("""UPDATE "TaxOcrJob" SET "costUnpriced"=false""")
+        # The job with two attempts (one unpriced) is counted once as incomplete.
+        assert stats["unpricedJobs"] == 1
         i, o = fake_openai.USAGE
         assert await src.fetchval("""SELECT count(*) FROM "TaxOcrJob" WHERE status='failed' AND "inputTokens">0""") > 0
         assert await src.fetchval("""SELECT count(*) FROM "TaxOcrJob" WHERE status='done'

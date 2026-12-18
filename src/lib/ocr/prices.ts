@@ -14,15 +14,25 @@ const PRICES: Record<string, Price[]> = {
   ],
 }
 
+// Snapshot suffixes providers put after a model name we have a price for. Only these are treated
+// as the same model; any other suffix (claude-sonnet-5-6, gemini-3.6-flash-preview) may be a new
+// model with another price, so it stays unknown and the cost is marked incomplete.
+const SNAPSHOT = [
+  /^-\d{4}-\d{2}-\d{2}$/,  // OpenAI: gpt-4o-mini-2024-07-18
+  /^-\d{8}$/,              // Anthropic: claude-sonnet-5-20260101
+  /^-\d{3}$/,              // Google: gemini-3.6-flash-001
+]
+
 /**
- * The price-table name for a model a provider reports. Providers answer with a dated or
- * versioned name (e.g. gpt-4o-mini-2024-07-18, gemini-3.6-flash-001): that maps to the
- * longest table name it starts with, followed by "-". Anything else is unknown (null).
+ * The price-table name for a model a provider reports: the name itself, or a table name followed
+ * by one of the snapshot suffixes above. Anything else is unknown (null).
  */
 export function priceKey(model: string): string | null {
   if (PRICES[model]) return model
-  const keys = Object.keys(PRICES).filter((k) => model.startsWith(k + '-')).sort((a, b) => b.length - a.length)
-  return keys[0] ?? null
+  for (const key of Object.keys(PRICES)) {
+    if (model.startsWith(key) && SNAPSHOT.some((s) => s.test(model.slice(key.length)))) return key
+  }
+  return null
 }
 
 /** Price for a model on a day, or null when the model is unknown. */

@@ -221,6 +221,25 @@ async def verify_ocr(base, origin, password):
         assert (await post(b, "ocr", {"id": doc9})).status_code == 403 and await credits(ub) == 1
         print("PASS abandoned 1-credit run refunded once and kept when the 2-credit retry is refused", flush=True)
 
+        # 7c. First attempt answered by a model with no price (tokens billed, unreadable), retry
+        #     answered by the priced model: the job stays marked incomplete. pilot_check counts it once.
+        await src.execute("""UPDATE "UsageQuota" SET "taxOcrCount"=0 WHERE "userId"=$1 AND month=$2""", ub, month())
+        doc10 = await upload(b, PNG + os.urandom(64))
+        await unlimit()
+        fake.model, fake.mode = "gpt-4o-mini-preview", "unreadable"
+        try:
+            assert (await post(b, "ocr", {"id": doc10})).status_code == 422
+        finally:
+            fake.model, fake.mode = None, "ok"
+        first = await job(ub, doc10)
+        assert first["costUnpriced"] and first["costMicros"] == 0 and first["inputTokens"] > 0
+        assert first["model"] == "gpt-4o-mini-preview"
+        assert (await post(b, "ocr", {"id": doc10})).status_code == 200
+        again = await job(ub, doc10)
+        assert again["status"] == "done" and again["attempts"] == 2 and again["costUnpriced"]
+        assert again["model"] == "gpt-4o-mini" and again["costMicros"] > 0
+        print("PASS unpriced attempt marks the job; priced retry does not clear the mark", flush=True)
+
         await src.execute("""UPDATE "UsageQuota" SET "taxOcrCount"=0 WHERE "userId"=$1 AND month=$2""", ub, month())
         print("PASS PDF 415, other user's document 404; tax quota full + 1 credit = 403 without call; "
               "2 credits per document, refunded on failure; slip quota untouched", flush=True)

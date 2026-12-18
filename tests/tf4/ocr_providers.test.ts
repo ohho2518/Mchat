@@ -6,6 +6,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { cleanFields, OcrError, readTaxDocument } from '../../src/lib/taxOcr'
 import { readImage, providerChain, VisionError } from '../../src/lib/ocr/vision'
+import { priceKey } from '../../src/lib/ocr/prices'
 
 type Mode = 'ok' | 'fail' | 'refusal' | 'bad-image' | 'garbage' | 'empty'
 const mode: Record<string, Mode> = { openai: 'ok', claude: 'ok', gemini: 'ok' }
@@ -195,6 +196,24 @@ async function main() {
   r = await readTaxDocument(IMG, 'image/png')
   check('prefix without a "-" boundary is not guessed',
     r.model === 'gpt-4o-minimax' && r.usage.costMicros === 0 && r.usage.unpriced)
+  // A known name plus a suffix that is not a snapshot date/number may be a new, differently
+  // priced model: not priced, flagged.
+  process.env.TAXFLOW_OCR_PROVIDERS = 'claude'
+  set({}, { claude: 'claude-sonnet-5-6' })
+  r = await readTaxDocument(IMG, 'image/png')
+  check('claude-sonnet-5-6 is not priced as claude-sonnet-5',
+    r.model === 'claude-sonnet-5-6' && r.usage.input === 3000 && r.usage.costMicros === 0 && r.usage.unpriced, JSON.stringify(r.usage))
+  process.env.TAXFLOW_OCR_PROVIDERS = 'gemini'
+  set({}, { gemini: 'gemini-3.6-flash-unknown' })
+  r = await readTaxDocument(IMG, 'image/png')
+  check('gemini-3.6-flash-unknown is not priced as gemini-3.6-flash',
+    r.model === 'gemini-3.6-flash-unknown' && r.usage.input === 2000 && r.usage.costMicros === 0 && r.usage.unpriced, JSON.stringify(r.usage))
+  check('price table: snapshots map, other suffixes do not',
+    priceKey('gpt-4o-mini-2024-07-18') === 'gpt-4o-mini' && priceKey('claude-sonnet-5-20260101') === 'claude-sonnet-5' &&
+    priceKey('claude-sonnet-5-5') === 'claude-sonnet-5-5' && priceKey('gemini-3.6-flash-001') === 'gemini-3.6-flash' &&
+    priceKey('claude-sonnet-5-6') === null && priceKey('gemini-3.6-flash-unknown') === null &&
+    priceKey('gpt-4o-mini-2024-07') === null && priceKey('gemini-3.6-flash-0001') === null && priceKey('other') === null)
+  process.env.TAXFLOW_OCR_PROVIDERS = 'openai'
   set({}, { openai: 'gpt-4o' })
   r = await readTaxDocument(IMG, 'image/png')
   check('unknown served model → cost 0 + unpriced', r.usage.costMicros === 0 && r.usage.unpriced && r.usage.input === 1000)

@@ -21,6 +21,7 @@ class State:
         self.hold.set()           # cleared = requests wait until released
         self.bad = []             # requests that did not look like ours
         self.fields = None        # override FIELDS for the next responses
+        self.model = None         # model name reported back (None = not reported)
 
 
 state = State()
@@ -44,7 +45,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(500, {"error": {"type": "server_error"}})
         content = json.dumps({} if mode == "unreadable" else (state.fields or FIELDS), ensure_ascii=False)
         # TF4: fixed token counts so the admin cost per successful item can be checked exactly.
-        self.reply(200, {"choices": [{"message": {"content": content}}],
+        self.reply(200, {**({"model": state.model} if state.model else {}),
+                         "choices": [{"message": {"content": content}}],
                          "usage": {"prompt_tokens": USAGE[0], "completion_tokens": USAGE[1]}})
 
     def reply(self, code, data):
