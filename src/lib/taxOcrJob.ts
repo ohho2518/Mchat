@@ -118,7 +118,9 @@ function tokens(job: Job, usage: Usage, model: string | null) {
     // Sticky: once any attempt could not be priced, the job's cost stays marked incomplete, and
     // the names that had no price are kept (distinct, capped) so they can be checked.
     ...(usage.unpriced ? { costUnpriced: true } : {}),
-    ...(kept.length !== known.length ? { unpricedModels: { set: kept } } : {}),
+    // Compare by position too: rows written before the cap (push) may hold duplicates of the same
+    // length as the deduplicated list, e.g. [A, A] + B → [A, B].
+    ...(kept.length !== known.length || kept.some((n, i) => n !== known[i]) ? { unpricedModels: { set: kept } } : {}),
     ...(merged.length > MAX_UNPRICED_NAMES_PER_JOB ? { unpricedModelsTruncated: true } : {}),
     // Sticky: some answer did not name its model; its cost is priced as the model requested.
     ...(usage.assumed ? { modelAssumed: true } : {}),

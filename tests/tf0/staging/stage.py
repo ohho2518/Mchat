@@ -291,6 +291,10 @@ with tempfile.TemporaryDirectory() as folder:
     nextp=start([node,'node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3197'],c,'next-tf4',**{**mc,**extra})
     wait('http://127.0.0.1:3197/api/health',nextp)
    asyncio.run(verify_pilot(base,env['NEXTAUTH_URL'],env['FIXPASS'],restart))
+   # TF4: OCR report snapshot + id paging + legacy name lists, straight against the staging database.
+   sp.run([node,'node_modules/tsx/dist/cli.mjs','tests/tf4/ocr_stats_db.test.ts'],cwd=c,check=True,
+          env={**os.environ,**mc})
+   log('PASS TF4 OCR report: one snapshot, rows moved at page edges 1000/2000 neither skipped nor half-counted; legacy lists fixed')
  finally:
   for p in children:
    if p.poll()==None:p.terminate()
