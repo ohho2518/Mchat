@@ -1,6 +1,24 @@
-# PROJECT_STATUS.md
+﻿# PROJECT_STATUS.md
 
-## 🚀 STATUS: GO-LIVE — PRODUCTION · ON SALE (2026-07-20)
+**App Version:** 1.2.0 · **Stage:** on-sale (เปิดขาย 2026-07-20) · **Type:** product
+
+## 📐 โปรโตคอลกลางที่ทำตามแล้ว
+- PROTOCOL-004 · 1.0.1 · 2026-12-17 · TODO.md เป็นแผนหลักหลังเปิดขาย
+- PROTOCOL-007 · 1.2.0 · 2026-12-17 · คงเวอร์ชันตาม package.json
+- PROTOCOL-001 · 1.0.0 · 2026-12-17 · ใช้เฉพาะ TF2.2: idempotency key ต่อ job OCR และตอบ 403 เมื่อโควต้าหมด ไม่เปลี่ยนแพ็กเกจหรือการชำระเงิน · TF4: ตรวจสิทธิ์โมดูลภาษี (Free 403 upgrade, Pro/Max, หมดอายุลดเป็น Free, subscription active คงสิทธิ์) กับบัญชีเดิมและบัญชีสมัครใหม่ · 2026-12-18 โควต้า OCR เอกสารภาษีแยกต่อแผน (Pro 20 · Max 100 ต่อเดือน เกินใช้ 2 เครดิต) หมดแล้วตอบ 403 `OCR_QUOTA_EXCEEDED` ตาม 4.3 ข้อ 4 · ข้อยกเว้น: ตาราง 4.2 ให้ผู้จ่ายเงิน "ไม่จำกัด" แต่ OCR เอกสารภาษีมีต้นทุนต่อหน้าจริง (~0.37 บาท) จึงจำกัดต่อเดือนตามที่เจ้าของเลือก · ตรวจเต็มยังอยู่ใน P2-C1
+- รอตรวจ 001/002/005/006 ใน P2-C1 ก่อนแก้ระบบเชิงพาณิชย์ ส่วน 003 เมื่อมีงาน LINE Login
+
+## 📦 ประวัติเวอร์ชัน
+### 1.2.0 — 2026-12-17 · บันทึกย้อนหลัง · on-sale
+- ปรับเข้ากติกา PROTOCOL-007 คงเลขเดิมตาม package.json และ package-lock.json รอบนี้แก้เฉพาะ PROJECT_STATUS.md และ TODO.md
+- ไม่มีการปล่อยรุ่น เปลี่ยน API ฐานข้อมูล ราคา หรือข้อมูลลูกค้า ตรวจเลขจากไฟล์ในโครงการเท่านั้น
+
+
+## สถานะผู้ใช้
+
+**เจ้าของยืนยัน 2026-12-17 ว่า MChat มีเฉพาะผู้ทดสอบ ยังไม่มีลูกค้าใช้งานจริง**
+
+### ประวัติการเปิดระบบ 2026-07-20
 
 **MChat เปิดรับเงินจริงแล้ว** — Stripe LIVE mode ทำงานครบ (บัตร + PromptPay + auto-renew) ยืนยันด้วยการชำระจริง ฿99 ผ่านตลอด flow (checkout → webhook 200 → fulfill → เปิดแผน)
 
@@ -8,17 +26,19 @@
 
 ## Last Updated
 
-2026-07-20 — 🚀 GO-LIVE / Production On Sale (Stripe live + auto-renew)
+2026-12-18 — แยกโควต้า OCR เอกสารภาษีจากสลิป (Pro 20 · Max 100 ต่อเดือน เกินใช้ 2 เครดิต/เอกสาร, migration 20261218000100) ผ่าน Local Staging ยังไม่ deploy · 2026-12-17 — เพิ่ม Claude Sonnet 5.5 + Gemini 3.6 Flash เป็นผู้ให้บริการ OCR (env `OCR_PROVIDERS` / `TAXFLOW_OCR_PROVIDERS`, ค่าเริ่มต้น openai) ผ่าน Local Staging รอเจ้าของตั้งลำดับใน production · TF4-COST วัด OCR จริงแล้ว: gpt-4o-mini ที่ใช้อยู่ถูกครบ 1/24 Claude Sonnet 5.5 24/24 รอเจ้าของเลือก (docs/plan/TF4-COST-OCR.md) · TF4 กลุ่มนำร่อง ตรวจสิทธิ์แพ็กเกจ ต้นทุน OCR และซ้อมปิดโมดูล ผ่าน Local Staging (ยังไม่ deploy · เปิดจริงรอเจ้าของสั่งหลัง TF3-REVIEW) · TF3 ภาษีรายปีตัวเลขล็อกรอผู้เชี่ยวชาญ ดู TODO.md
 
 ---
 
 ## Current Goal
 
-**On sale.** รับลูกค้าจริงได้แล้ว — ขั้นถัดไป: monitor production, เก็บ feedback ผู้ใช้จริง, เพิ่ม feature ตามความต้องการ
+ทดสอบ MChat + TaxFlow ด้วยข้อมูลจำลองในระบบแยก ตรวจความพร้อมก่อนรับลูกค้ารายแรก
 
 ---
 
 ## Current State
+
+ข้อมูล production ด้านล่างตามบันทึก 2026-07-20 ยังไม่ได้ตรวจซ้ำในรอบวางแผน
 
 **🟢 LIVE / ON SALE.** Deploy บน Vercel (`mchat-git-main-vinit-deekhanu-s-projects.vercel.app`) + Supabase (RLS เปิดครบ 21 ตาราง) + UptimeRobot กัน DB pause  
 Payment: **Stripe LIVE** (บัตร + PromptPay + auto-renew subscription รายเดือน) · webhook live 8 events · ผ่าน code review + adversarial payment review (C1/H1/M2 + read-time plan enforcement)  
@@ -34,7 +54,7 @@ Stripe account ใช้ร่วมกับ d_PDFx (`dPRO ai INNOTECH`) — ke
   - `POST /api/stripe/checkout` — สร้าง Checkout Session (plan หรือ credits) + pending Payment → คืน `{ url }` (redirect)
   - `POST /api/webhooks/stripe` — verify signature (`constructEventAsync`) → `checkout.session.completed`/`async_payment_succeeded` → เปิดแผน/เติมเครดิต + commission (idempotent เช็ค `status==='paid'`); `expired`/`async_payment_failed` → mark failed
   - `GET /api/stripe/status?session_id=` — poll สถานะสำหรับ success page
-  - `Payment.stripeSessionId` (nullable, additive) — ⚠️ **ต้องรัน `npx prisma db push` เอง** (แตะ production DB)
+  - `Payment.stripeSessionId` (nullable, additive) — ตรวจ schema ก่อนตาม P2-C1
   - `/pricing` — Stripe tab (บัตร/PromptPay) เป็นหลักเมื่อ `stripeEnabled`, คง manual PromptPay fallback; รองรับทั้ง PaymentModal + CreditModal + จัดการ redirect `?stripe=success|cancel`
   - แนวทางจาก `D:\Dev_Proj\d_PDFx\SAAS_DEV_PLAN.md` (Stripe Checkout PromptPay+บัตร THB, webhook idempotent)
   - **🔥 Fix: `/api/webhooks/*` ไม่เคยเป็น public route** ใน `proxy.ts` → ถ้า go-live webhook จะโดน redirect 307 (คลาสเดียวกับบั๊ก cron) แก้แล้ว
@@ -217,33 +237,27 @@ Stripe account ใช้ร่วมกับ d_PDFx (`dPRO ai INNOTECH`) — ke
 ---
 
 ## In Progress
+[TF4](docs/plan/TF4-Pilot.md) ผ่าน Local Staging 2026-12-17 โมดูลภาษีเปิดเฉพาะกลุ่มนำร่องที่แอดมินเพิ่มในหน้า admin (ตาราง TaxPilot, TAXFLOW_PILOT_ONLY ค่าเริ่มต้นเปิด) คนนอกกลุ่มได้ 403 pilot และคิวซิงก์ถูกพัก เพิ่มกลับแล้วส่งรายการค้างครั้งเดียว สิทธิ์แพ็กเกจ PRO/MAX ตรวจกับบัญชีเดิมและบัญชีสมัครใหม่ ต้นทุน OCR เก็บ token ต่องาน (ไม่เก็บเนื้อหา) หน้า admin สรุปต้นทุนต่อรายการสำเร็จ ซ้อมปิดเฉพาะภาษีรายปี/ทั้งโมดูล/เปิดกลับแล้ว ต้องรัน migration 20261217000600_tf4_pilot ก่อน deploy · งานถัดไป: TF3-REVIEW แล้ว TF4-GO (เจ้าของสั่ง)
 
-ไม่มี — รอ QA ใน production
+[TF3](docs/plan/TF3-Annual.md) ผ่าน Local Staging 2026-12-17 ปีภาษีเก็บ ค.ศ. แปลง พ.ศ. ที่ขอบ โปรไฟล์รายปีแยกจาก filing_status กฎอยู่ในไฟล์รุ่น th-pit-2569.json + กรณีทดสอบ 8 ข้อ ตัวเลขปลดล็อกเฉพาะเมื่อไฟล์ลงนามตรง SHA-256 และทุกกรณีผ่าน ปีไม่มีกฎ = ไม่รองรับ ไม่ยืมกฎปีอื่น ผู้ใช้เลือกมาตรา 40 ต่อรายการและยืนยันรายการไม่ถูกหัก รายการไม่ครบแสดงเป็นข้อมูลที่ขาด ทดสอบตัวเลขด้วยกฎทดสอบที่ใช้ใน production ไม่ได้ กฎ 2569 ยังเป็นร่าง รอผู้เชี่ยวชาญ (TF3-REVIEW) ต้องรัน tf3_annual.sql ก่อน deploy · งานถัดไป: TF3-REVIEW หรือ TF4
 
----
+[TF2.4](docs/plan/TF2-Documents.md) ผ่าน Local Staging 2026-12-17 ปิดเดือนได้เมื่อไม่มีคิวค้างและไม่มีรายการรอตรวจ เก็บ snapshot แบบเพิ่มอย่างเดียวพร้อม SHA-256 รหัสหลักฐาน revision และรุ่นกฎ ปิดซ้ำไม่สร้างครั้งใหม่ แก้หลังปิดครั้งเดิมยังอ่านได้ CSV ตรง snapshot ระหว่างทดสอบพบรายการจับคู่หลักฐานจำกัด 100 รายการโดยไม่แยกเดือน แก้เป็นเลือกเดือน สูงสุด 200 ต่อเดือน TF2 ครบ ต้องรัน tf2_month_close.sql ก่อน deploy · งานถัดไปที่แนะนำ: วัดความแม่น/ค่าใช้จ่าย OCR กับ OpenAI จริง และเตรียม object storage แบบ private ก่อนคิดเรื่อง deploy
 
-## Next Tasks
+[TF2.3](docs/plan/TF2-Documents.md) ผ่าน Local Staging 2026-12-17 ตามกรณีตรวจรับ: รายรับ 9,700 + สลิป + 50 ทวิ 10,000/หัก 300 → รายการเดียว หลักฐานสองชิ้น ไม่มีเงินเข้าเพิ่ม ใช้เฉพาะเอกสารที่ตรวจครบ หนึ่งเอกสารต่อหนึ่งรายการ ยอดไม่ลงตัวถูกปฏิเสธ แก้รายการหรือแก้ค่าในเอกสารแล้วต้องตรวจใหม่ ต้องรัน tf2_evidence.sql ฝั่ง TaxFlow ก่อน deploy
 
-> Sprint S01–S13 เขียนโค้ดครบแล้วทั้งหมด — ที่เหลือคือ **ตั้งค่าใน Dashboard + QA** (ไม่ใช่งานโค้ด)
+[TF2.2](docs/plan/TF2-Documents.md) ผ่าน Local Staging 2026-12-17 ด้วยผู้ให้บริการ OCR จำลอง หักโควต้าหรือเครดิตครั้งเดียวต่อเอกสาร (TaxOcrJob) ขอซ้ำหรือพร้อมกัน 5 คำขอเรียก OCR 1 ครั้ง ล้มเหลว/อ่านไม่ได้/job ค้างคืนโควต้า PDF เอกสารคนอื่น และโควต้าหมดไม่หักและไม่เรียก OCR ค่าที่อ่านได้ไปรอตรวจใน TaxFlow ผู้ใช้ยืนยันทีละช่อง ส่งไม่ถึง TaxFlow ส่งซ้ำได้โดยไม่หักเพิ่ม ยังไม่เคยใช้ OpenAI จริงกับเอกสารภาษี ต้องรัน migration 20261217000500_tax_ocr_job ก่อน deploy
 
-### ⚙️ ตั้งค่าภายนอก (ทำเองใน Dashboard)
-0. 🔴 **`npx prisma db push`** — เพิ่มคอลัมน์ `Payment.stripeSessionId` เข้า production DB (additive/ปลอดภัย แต่ยังไม่รัน)
-1. 🔴 **Stripe go-live** — ตั้ง `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` ใน Vercel env + สร้าง webhook endpoint `/api/webhooks/stripe` ใน Stripe Dashboard (events: checkout.session.completed / async_payment_succeeded / async_payment_failed / expired) + เปิดใช้ PromptPay ในบัญชี Stripe
-2. 🔴 **Uptime monitor → `/api/health`** — สมัคร UptimeRobot (ฟรี) ping ทุก 5 นาที กัน Supabase auto-pause + แจ้งเตือนเมื่อ DB ล่ม
-3. 🔴 **Supabase RLS** — รัน SQL script ใน Supabase Dashboard
-4. ⚪ **`OMISE_WEBHOOK_SECRET`** — เฉพาะถ้าจะใช้ Omise (ตอนนี้ Stripe เป็นหลักแล้ว)
-4. 🔴 **`RESEND_API_KEY`** — ตอนนี้ยังไม่ตั้ง → register auto-verify email (dev mode)
-5. 🟡 **`CRON_SECRET`** ใน Vercel env — ถ้าไม่ตั้ง cron route จะเปิดสาธารณะ
-6. 🟡 **Switch Omise → Live** (`skey_live_`) เมื่อพร้อมรับเงินจริง
-7. ⚪ **`ADMIN_IP_ALLOWLIST`** — ยังไม่ตั้งตามที่ user ขอ
+[TF2.1](docs/plan/TF2-Documents.md) ผ่าน Local Staging 2026-12-17 แนบเอกสารส่งตรงจากเบราว์เซอร์ไป TaxFlow ด้วยตั๋ว MChat อายุ 60 วินาทีใช้ครั้งเดียว ตรวจชนิดจากเนื้อไฟล์ จำกัด 20 MB เก็บไฟล์ด้วยรหัสเท่านั้น ลิงก์อ่าน 60 วินาที บัญชีอื่นเปิดไม่ได้ ถอนสิทธิ์แล้วอัปโหลด/อ่านไม่ได้ ผ่าน Chrome ผ่าน CSP แล้ว ยังไม่ deploy ก่อน production ต้องมี object storage แบบ private
 
-### 🧪 QA ที่ยังไม่ได้ทำ
-8. **Referral flow** — Scan QR → /download → register → commission hook
-9. **Omise payment** — Test mode (test card: 4242 4242 4242 4242)
-10. **Email verification** — register → inbox → click → verified
-11. **OCR consent toggle** — on/off → ตรวจ DB
+รอบก่อน [TF1.4](docs/plan/TF1-Transaction-Sync.md) ผ่าน Local Staging 2026-12-17 คิว 120 รายการ ตัวส่งพร้อมกัน 4 ตัวไม่ส่งซ้ำ ยอดสองฝั่งตรง 1,272.60 lease ค้างหมดอายุแล้วหยิบใหม่ได้ แก้ยอดระหว่างส่งไม่ทำให้ revision ใหม่หาย พักที่ MChat หยุดชุดถัดไป ถอนสิทธิ์ที่ TaxFlow ปฏิเสธทั้ง 12 รายการแล้วส่งซ้ำได้หลังคืนสิทธิ์ แก้บั๊กเทียบเวลา lease เมื่อ timezone ของฐานไม่ใช่ UTC ยังไม่ deploy
 
----
+รอบก่อน [TF1.3](docs/plan/TF1-Transaction-Sync.md) ผ่าน Local Staging เท่านั้น เปิดแยกหลังผูกบัญชี ตรวจเพิ่ม แก้ ลบ ส่งซ้ำ และกู้คิวหลังหยุด TaxFlow ผ่าน ข้อมูลอยู่ในตารางรอตรวจ ไม่รวมภาษีอัตโนมัติ
+
+รอบก่อน [TF1.1–TF1.2](docs/plan/TF1-Workspace.md) ผ่าน Local Staging 2026-12-17 เชื่อมบัญชีและแสดงจำนวนเอกสารเฉพาะพื้นที่ส่วนตัว ทดสอบแยก 2 บัญชีและยกเลิกแล้วเชื่อมใหม่ ไม่มีการซิงก์เงินหรือ deploy
+
+## Next Recommended Task
+TF2.4 ปิดเดือนเมื่อไม่มีคิวค้างและรายการรอตรวจ snapshot เก็บรหัสหลักฐาน revision และรุ่นกฎ ส่งออกยอดตรง snapshot ก่อน deploy TF1 ต้องใช้ migration 20261217000400_taxflow_lease และวัดปริมาณคิวจริง
+[Local Staging](tests/tf0/staging/README.md) ผ่าน Chrome + HTTP/JWT และโอนจากแชท ซ้อม migration/restore ด้วยข้อมูลจำลองแล้ว รอคีย์ Stripe Test ใหม่เพื่อยืนยัน Checkout และทดสอบ OCR จริง ตรวจ CRON_SECRET, RLS และสำรองฐานเป้าหมายก่อน deploy
 
 ## Important Files
 
@@ -308,3 +322,7 @@ Stripe account ใช้ร่วมกับ d_PDFx (`dPRO ai INNOTECH`) — ke
 3. ✅ Production domain ยืนยันแล้ว: `https://mchat-git-main-vinit-deekhanu-s-projects.vercel.app`
 4. ✅ Analytics — เสร็จ (/admin สำหรับ admin, Vercel Analytics ติดแล้วใน layout.tsx)
 5. ✅ Transfer UI — เสร็จ (/transfers, linked from Settings)
+
+
+
+

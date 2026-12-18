@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { PLAN_LABELS, PLAN_COLORS } from '@/lib/features'
 import type { Plan } from '@/lib/features'
+import { TaxPilotAdmin } from '@/components/tax/TaxPilotAdmin'
 function TrainOcrSection() {
   const [pending, setPending] = useState(0)
   useEffect(() => {
@@ -530,6 +531,8 @@ export default function AdminPage() {
 
       {/* Train OCR */}
       <TrainOcrSection />
+
+      <TaxPilotAdmin />
 
       {/* Recent feedback */}
       <section>

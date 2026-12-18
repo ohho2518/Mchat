@@ -3,6 +3,7 @@ export type Plan = 'free' | 'pro' | 'max'
 export const PLAN_LIMITS = {
   free: {
     ocrPerMonth: 20,
+    taxOcrPerMonth: 0, // โมดูลภาษีใช้ไม่ได้ในแผน Free
     historyDays: 90,
     categories:  5,    // custom categories (userId = self)
     accounts:    2,
@@ -13,6 +14,7 @@ export const PLAN_LIMITS = {
   },
   pro: {
     ocrPerMonth: 100,
+    taxOcrPerMonth: 20, // OCR เอกสารภาษี แยกจากโควต้าสลิป
     historyDays: null, // unlimited
     categories:  null,
     accounts:    null,
@@ -23,6 +25,7 @@ export const PLAN_LIMITS = {
   },
   max: {
     ocrPerMonth: 500, // soft cap — ใช้เกินได้ด้วย ocrCredits
+    taxOcrPerMonth: 100,
     historyDays: null,
     categories:  null,
     accounts:    null,
@@ -32,6 +35,9 @@ export const PLAN_LIMITS = {
     multiUser:   true,
   },
 } as const
+
+// OCR เอกสารภาษีเกินโควต้า → หักเครดิตครั้งละเท่านี้ (ต้นทุนต่อหน้าสูงกว่าสลิป)
+export const TAX_OCR_CREDIT_COST = 2
 
 export type PlanKey = keyof typeof PLAN_LIMITS
 

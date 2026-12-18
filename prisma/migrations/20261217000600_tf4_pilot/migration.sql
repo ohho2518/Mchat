@@ -1,0 +1,15 @@
+-- TF4 · PostgreSQL. Additive. Back up before applying. Rollback: DROP TABLE "TaxPilot";
+-- ALTER TABLE "TaxOcrJob" DROP COLUMN "inputTokens", DROP COLUMN "outputTokens";
+BEGIN;
+CREATE TABLE "TaxPilot" (
+  "userId" TEXT PRIMARY KEY REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "addedBy" TEXT NOT NULL,
+  "addedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "removedAt" TIMESTAMP(3),
+  "removedBy" TEXT
+);
+ALTER TABLE "TaxPilot" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "TaxOcrJob"
+  ADD COLUMN "inputTokens" INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN "outputTokens" INTEGER NOT NULL DEFAULT 0;
+COMMIT;

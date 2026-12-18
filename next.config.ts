@@ -5,6 +5,9 @@ const pkg = require('./package.json') as { version: string }
 
 const isDev = process.env.NODE_ENV !== 'production'
 
+// TF2.1 direct document upload. Read at build time, like the other headers.
+const taxflowOrigin = process.env.TAXFLOW_PUBLIC_URL ? new URL(process.env.TAXFLOW_PUBLIC_URL).origin : ''
+
 const csp = [
   "default-src 'self'",
   // Next.js needs 'unsafe-inline'; Omise.js loaded from CDN; 'unsafe-eval' for dev HMR only
@@ -16,7 +19,7 @@ const csp = [
   // blob: for resized slip images before OCR upload
   "img-src 'self' data: blob:",
   // Omise API + WebSocket
-  "connect-src 'self' https://api.omise.co https://vault.omise.co wss://ws.omise.co",
+  `connect-src 'self' https://api.omise.co https://vault.omise.co wss://ws.omise.co${taxflowOrigin ? ' ' + taxflowOrigin : ''}`,
   // Omise 3DS redirect iframe
   "frame-src https://secure.omise.co",
   "object-src 'none'",

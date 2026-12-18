@@ -1,3 +1,4 @@
+import { scheduleTaxSync } from '@/lib/taxSync'
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
@@ -44,6 +45,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       include: { category: true },
     })
 
+    scheduleTaxSync(session.user.id)
     return NextResponse.json(updated)
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -68,6 +70,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
       data: { status: 'deleted' },
     })
 
+    scheduleTaxSync(session.user.id)
     return NextResponse.json({ success: true })
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

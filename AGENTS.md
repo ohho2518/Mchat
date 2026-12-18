@@ -149,6 +149,10 @@ API_KEY=required, secret, do not commit
 
 ## 8. Architecture Notes
 
+- TF1.3: PostgreSQL trigger taxflow_change จำเป็นสำหรับคิวแม้ใช้ db push ดู docs/plan/TF1-Transaction-Sync.md ก่อนเปลี่ยนเส้นทางบันทึกเงิน
+
+- TF1: MChat เป็นเจ้าของ session และ TaxFlowConnection ส่วน TaxFlow เป็นเจ้าของพื้นที่ภาษี ดู docs/plan/TF1-Workspace.md และ tests/tf0/staging/README.md ก่อนแก้การเชื่อม
+
 <!-- Fill after inspection -->
 
 - Frontend structure: _Not found_
