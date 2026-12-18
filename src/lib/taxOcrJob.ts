@@ -100,22 +100,35 @@ export async function claimJob(userId: string, documentId: string, plan: Plan): 
   }
 }
 
-// Sums over attempts. model = the last model that ran (shown to TaxFlow as the engine).
-const tokens = (usage: Usage, model: string | null) => ({
-  inputTokens: { increment: usage.input }, outputTokens: { increment: usage.output },
-  costMicros: { increment: usage.costMicros }, ...(model ? { model } : {}),
-  // Sticky: once any attempt could not be priced, the job's cost stays marked incomplete, and
-  // the names that had no price are kept (as reported, max 5 per attempt) so they can be checked.
-  ...(usage.unpriced ? { costUnpriced: true } : {}),
-  ...(usage.unpricedModels.length ? { unpricedModels: { push: usage.unpricedModels } } : {}),
-  // Sticky: some answer did not name its model; its cost is priced as the model requested.
-  ...(usage.assumed ? { modelAssumed: true } : {}),
-})
+// Distinct model names without a price kept per job (pilot starting point; adjust from real data).
+export const MAX_UNPRICED_NAMES_PER_JOB = 20
+
+/**
+ * Sums over attempts. model = the last model that ran (shown to TaxFlow as the engine).
+ * The name list is merged with the one read at claim time and written whole: every write here is
+ * conditioned on the same id + running + updatedAt, so no other writer can have changed it since.
+ */
+function tokens(job: Job, usage: Usage, model: string | null) {
+  const known = job.unpricedModels
+  const merged = [...new Set([...known, ...usage.unpricedModels])]
+  const kept = merged.slice(0, MAX_UNPRICED_NAMES_PER_JOB)
+  return {
+    inputTokens: { increment: usage.input }, outputTokens: { increment: usage.output },
+    costMicros: { increment: usage.costMicros }, ...(model ? { model } : {}),
+    // Sticky: once any attempt could not be priced, the job's cost stays marked incomplete, and
+    // the names that had no price are kept (distinct, capped) so they can be checked.
+    ...(usage.unpriced ? { costUnpriced: true } : {}),
+    ...(kept.length !== known.length ? { unpricedModels: { set: kept } } : {}),
+    ...(merged.length > MAX_UNPRICED_NAMES_PER_JOB ? { unpricedModelsTruncated: true } : {}),
+    // Sticky: some answer did not name its model; its cost is priced as the model requested.
+    ...(usage.assumed ? { modelAssumed: true } : {}),
+  }
+}
 
 export async function failJob(job: Job, usage: Usage = { input: 0, output: 0, costMicros: 0, unpriced: false, unpricedModels: [], assumed: false }, model: string | null = null) {
   await prisma.$transaction(async (tx) => {
     const won = await tx.taxOcrJob.updateMany({
-      where: { id: job.id, status: 'running', updatedAt: job.updatedAt }, data: { status: 'failed', ...tokens(usage, model) },
+      where: { id: job.id, status: 'running', updatedAt: job.updatedAt }, data: { status: 'failed', ...tokens(job, usage, model) },
     })
     if (won.count) await giveBack(tx, job.userId, job.charge, job.month)
   })
@@ -124,7 +137,7 @@ export async function failJob(job: Job, usage: Usage = { input: 0, output: 0, co
 export async function finishJob(job: Job, fields: object, usage: Usage, model: string) {
   const done = await prisma.taxOcrJob.updateMany({
     where: { id: job.id, status: 'running', updatedAt: job.updatedAt },
-    data: { status: 'done', fields, ...tokens(usage, model) },
+    data: { status: 'done', fields, ...tokens(job, usage, model) },
   })
   if (!done.count) throw new Busy()
   return prisma.taxOcrJob.findUniqueOrThrow({ where: { id: job.id } })

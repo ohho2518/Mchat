@@ -198,7 +198,12 @@ with tempfile.TemporaryDirectory() as folder:
        OR (SELECT count(*) FROM "TaxOcrJob") < 2
     THEN RAISE EXCEPTION 'TF4 model tracking migration failed'; END IF;
     END $check$;'''))
-  log('PASS TF4 SQL model tracking: existing jobs kept, no names, not assumed')
+  asyncio.run(sql('link_check',(c/'prisma/migrations/20261218000400_tf4_ocr_names_cap/migration.sql').read_text(encoding='utf8')))
+  asyncio.run(sql('link_check','''DO $check$ BEGIN
+    IF EXISTS (SELECT 1 FROM "TaxOcrJob" WHERE "unpricedModelsTruncated") OR (SELECT count(*) FROM "TaxOcrJob") < 2
+    THEN RAISE EXCEPTION 'TF4 names cap migration failed'; END IF;
+    END $check$;'''))
+  log('PASS TF4 SQL model tracking + names cap: existing jobs kept, no names, not assumed, not truncated')
   asyncio.run(sql('mchat',trigger.read_text(encoding='utf8')))
   mc.update(CRON_SECRET=secrets.token_hex(32))
   mc.update(STRIPE_SECRET_KEY='sk_test_fixture',STRIPE_WEBHOOK_SECRET='whsec_'+secrets.token_hex(25))

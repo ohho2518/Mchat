@@ -250,6 +250,57 @@ async def verify_ocr(base, origin, password):
         assert again["unpricedModels"] == ["gpt-4o-mini-preview"] and not again["modelAssumed"]
         print("PASS unpriced attempt marks the job; priced retry does not clear the mark", flush=True)
 
+        # 7d. The same unpriced name on many retries is kept once (no growth per attempt).
+        doc11 = await upload(b, PNG + os.urandom(64))
+        fake.model, fake.mode = "gpt-4o-mini-preview", "unreadable"
+        try:
+            for _ in range(40):
+                await unlimit()
+                assert (await post(b, "ocr", {"id": doc11})).status_code == 422
+        finally:
+            fake.model, fake.mode = None, "ok"
+        same = await job(ub, doc11)
+        assert same["attempts"] == 40 and same["unpricedModels"] == ["gpt-4o-mini-preview"]
+        assert same["costUnpriced"] and not same["unpricedModelsTruncated"] and same["costMicros"] == 0
+        assert same["inputTokens"] == 40 * fake_openai.USAGE[0]
+        print("PASS 40 retries under one unpriced name keep a single entry; tokens still summed", flush=True)
+
+        # 7e. More distinct unpriced names than the cap: the first 20 are kept and the job says so.
+        doc12 = await upload(b, PNG + os.urandom(64))
+        fake.mode = "unreadable"
+        try:
+            for n in range(25):
+                fake.model = f"probe-model-{n:02d}"
+                await unlimit()
+                assert (await post(b, "ocr", {"id": doc12})).status_code == 422
+        finally:
+            fake.model, fake.mode = None, "ok"
+        many = await job(ub, doc12)
+        assert many["unpricedModels"] == [f"probe-model-{n:02d}" for n in range(20)]
+        assert many["unpricedModelsTruncated"] and many["costUnpriced"] and many["attempts"] == 25
+        assert many["inputTokens"] == 25 * fake_openai.USAGE[0]
+        print("PASS 25 distinct unpriced names: 20 kept in order, job marked truncated", flush=True)
+
+        # 7f. First answer without a model name (priced as requested = assumed), retry named: stays assumed.
+        doc13 = await upload(b, PNG + os.urandom(64))
+        await unlimit()
+        fake.mode = "unreadable"
+        try:
+            assert (await post(b, "ocr", {"id": doc13})).status_code == 422
+        finally:
+            fake.mode = "ok"
+        assert (await job(ub, doc13))["modelAssumed"]
+        fake.model = "gpt-4o-mini-2024-07-18"
+        await unlimit()
+        try:
+            assert (await post(b, "ocr", {"id": doc13})).status_code == 200
+        finally:
+            fake.model = None
+        named = await job(ub, doc13)
+        assert named["status"] == "done" and named["modelAssumed"] and not named["costUnpriced"]
+        assert named["model"] == "gpt-4o-mini-2024-07-18"
+        print("PASS assumed first attempt keeps modelAssumed after a named retry", flush=True)
+
         await src.execute("""UPDATE "UsageQuota" SET "taxOcrCount"=0 WHERE "userId"=$1 AND month=$2""", ub, month())
         print("PASS PDF 415, other user's document 404; tax quota full + 1 credit = 403 without call; "
               "2 credits per document, refunded on failure; slip quota untouched", flush=True)

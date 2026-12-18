@@ -71,22 +71,37 @@ export async function GET(req: Request) {
       models.set(key, m)
     }
     // Jobs with tokens from a model that has no price yet: costUsd is a lower bound until priced.
-    // unpricedModels: the names that had no price, counted once per job, as recorded when the
-    // answer arrived (a later retry under a priced name does not hide them).
-    const incomplete = await prisma.taxOcrJob.findMany({
-      where: { month, costUnpriced: true }, select: { unpricedModels: true }, take: 1000,
-    })
-    const unpricedJobs = await prisma.taxOcrJob.count({ where: { month, costUnpriced: true } })
+    // unpricedModels: the names that had no price, counted once per job over the WHOLE month (read
+    // in pages, so the most common name cannot fall outside a sample), as recorded when the answer
+    // arrived. Order: jobs desc, then name. A job can carry several names: the per-name counts do
+    // not add up to unpricedJobs.
     const names = new Map<string, number>()
-    for (const j of incomplete) for (const n of new Set(j.unpricedModels)) names.set(n, (names.get(n) ?? 0) + 1)
-    const unpricedModels = [...names].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([model, jobs]) => ({ model, jobs }))
+    let unpricedJobs = 0, truncatedJobs = 0
+    for (let cursor: string | undefined; ;) {
+      const page = await prisma.taxOcrJob.findMany({
+        where: { month, costUnpriced: true }, orderBy: { id: 'asc' }, take: 1000,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        select: { id: true, unpricedModels: true, unpricedModelsTruncated: true },
+      })
+      for (const j of page) {
+        unpricedJobs++
+        if (j.unpricedModelsTruncated) truncatedJobs++
+        for (const n of new Set(j.unpricedModels)) names.set(n, (names.get(n) ?? 0) + 1)
+      }
+      if (page.length < 1000) break
+      cursor = page[page.length - 1].id
+    }
+    const ranked = [...names].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    const unpricedModels = ranked.slice(0, 20).map(([model, jobs]) => ({ model, jobs }))
+    const unpricedModelNames = ranked.length   // distinct names this month; > 20 = list is the top 20
     // Jobs where some answer did not name its model: priced as the model requested (estimate).
     const assumedJobs = await prisma.taxOcrJob.count({ where: { month, modelAssumed: true } })
     const costUsd = round(micros / 1e6)
     return reply({
       pilotOnly: pilotOnly(), members,
       ocr: {
-        month, jobs, done, failed, success, inputTokens, outputTokens, costUsd, unpricedJobs, unpricedModels, assumedJobs,
+        month, jobs, done, failed, success, inputTokens, outputTokens, costUsd,
+        unpricedJobs, unpricedModels, unpricedModelNames, unpricedTruncatedJobs: truncatedJobs, assumedJobs,
         costPerSuccessUsd: success === 0 ? null : round(costUsd / success),
         byModel: [...models.values()].sort((a, b) => b.jobs - a.jobs).map(({ micros: c, ...m }) => ({
           ...m, costUsd: round(c / 1e6), costPerSuccessUsd: m.success === 0 ? null : round(c / 1e6 / m.success),

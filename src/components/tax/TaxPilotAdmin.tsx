@@ -13,6 +13,8 @@ type Ocr = {
   inputTokens: number; outputTokens: number; costUsd: number; costPerSuccessUsd: number | null
   unpricedJobs: number
   unpricedModels: { model: string; jobs: number }[]
+  unpricedModelNames: number
+  unpricedTruncatedJobs: number
   assumedJobs: number
   byModel: ModelRow[]
 }
@@ -45,8 +47,10 @@ export function ModelRows({ rows }: { rows: ModelRow[] }) {
   ))
 }
 
-/** Model names that had no price this month, with how many jobs met each. */
-export function UnpricedNote({ jobs, models }: { jobs: number; models: { model: string; jobs: number }[] }) {
+/** Model names that had no price this month, with how many jobs met each (top 20 of the month). */
+export function UnpricedNote({ jobs, models, names = models.length, truncatedJobs = 0 }: {
+  jobs: number; models: { model: string; jobs: number }[]; names?: number; truncatedJobs?: number
+}) {
   if (jobs <= 0) return null
   return (
     <div className="text-xs text-amber-700">
@@ -56,6 +60,8 @@ export function UnpricedNote({ jobs, models }: { jobs: number; models: { model: 
           {models.map((m, i) => <li key={i}><span className="font-mono">{m.model}</span> · {m.jobs} งาน</li>)}
         </ul>
       )}
+      {names > models.length && <p>แสดง {models.length} จาก {names} ชื่อที่พบในเดือนนี้ (เรียงตามจำนวนงาน)</p>}
+      {truncatedJobs > 0 && <p>{truncatedJobs} งานพบชื่อรุ่นเกิน 20 ชื่อ เก็บไว้เพียง 20 ชื่อแรก</p>}
     </div>
   )
 }
@@ -191,7 +197,8 @@ export function TaxPilotAdmin() {
                 {(data.ocr.byModel.length > 1 || data.ocr.unpricedJobs > 0) && <ModelRows rows={data.ocr.byModel} />}
               </dl>
             )}
-            {data?.ocr && <UnpricedNote jobs={data.ocr.unpricedJobs} models={data.ocr.unpricedModels} />}
+            {data?.ocr && <UnpricedNote jobs={data.ocr.unpricedJobs} models={data.ocr.unpricedModels}
+              names={data.ocr.unpricedModelNames} truncatedJobs={data.ocr.unpricedTruncatedJobs} />}
             {data?.ocr && data.ocr.assumedJobs > 0 && (
               <p className="text-xs text-gray-500">
                 ราคาประมาณการ: {data.ocr.assumedJobs} งานมีคำตอบที่ผู้ให้บริการไม่ระบุชื่อรุ่น จึงคิดตามรุ่นที่ขอ

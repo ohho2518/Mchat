@@ -166,7 +166,7 @@ async def verify_pilot(base, origin, password, restart):
               coalesce(sum("outputTokens") FILTER (WHERE NOT "costUnpriced"),0) AS po,
               coalesce(sum("costMicros") FILTER (WHERE NOT "costUnpriced"),0) AS pc,
               count(*) FILTER (WHERE "costUnpriced") AS unpriced,
-              count(*) FILTER (WHERE "inputTokens">0 AND model IS DISTINCT FROM 'gpt-4o-mini'
+              count(*) FILTER (WHERE "inputTokens">0 AND NOT "costUnpriced" AND model IS DISTINCT FROM 'gpt-4o-mini'
                 AND model IS DISTINCT FROM 'gpt-4o-mini-2024-07-18') AS other
             FROM "TaxOcrJob" WHERE month=$1""", m)
         assert db["jobs"] > 0 and db["success"] > 0 and db["i"] > 0
@@ -176,19 +176,25 @@ async def verify_pilot(base, origin, password, restart):
         priced = round((db["pi"] * 0.15 + db["po"] * 0.60) / 1e6, 6)
         assert db["other"] == 0 and abs(db["pc"] / 1e6 - priced) < 1e-9
         # ocr_check 7c left one job with an unpriced attempt and a priced retry: only the retry is costed.
+        # 7d/7e left two failed jobs whose every answer was unpriced (cost 0).
         i, o = fake_openai.USAGE
-        assert db["unpriced"] == 1 and db["c"] - db["pc"] == round(i * 0.15 + o * 0.60)
+        assert db["unpriced"] == 3 and db["c"] - db["pc"] == round(i * 0.15 + o * 0.60)
         cost = round(db["c"] / 1e6, 6)
         # ocr_check 7c's retry is recorded under the snapshot name the fake reported; null = no answer.
-        assert {b["model"] for b in stats["byModel"]} - {None} == {"gpt-4o-mini", "gpt-4o-mini-2024-07-18"}
+        # 7d/7e end on the unpriced names they were last answered under.
+        assert {b["model"] for b in stats["byModel"]} - {None} == \
+            {"gpt-4o-mini", "gpt-4o-mini-2024-07-18", "gpt-4o-mini-preview", "probe-model-24"}
         # The name that had no price is listed even though the job's last model is priced.
-        assert stats["unpricedModels"] == [{"model": "gpt-4o-mini-preview", "jobs": 1}]
+        # 7c + 7d share one name (2 jobs); 7e kept probe-model-00..19 (1 job each, 20..24 dropped).
+        assert stats["unpricedModels"] == [{"model": "gpt-4o-mini-preview", "jobs": 2}] + \
+            [{"model": f"probe-model-{n:02d}", "jobs": 1} for n in range(19)]
+        assert stats["unpricedModelNames"] == 21 and stats["unpricedTruncatedJobs"] == 1
         # The fake does not name its model unless told to: those answers are priced as requested.
         assumed = await src.fetchval('SELECT count(*) FROM "TaxOcrJob" WHERE month=$1 AND "modelAssumed"', m)
         assert assumed > 0 and stats["assumedJobs"] == assumed
         assert abs(stats["costUsd"] - cost) < 1e-9 and abs(stats["costPerSuccessUsd"] - round(cost / db["success"], 6)) < 1e-9
-        # The job with two attempts (one unpriced) is counted once as incomplete.
-        assert stats["unpricedJobs"] == 1
+        # Each job is counted once as incomplete, however many attempts or names it has.
+        assert stats["unpricedJobs"] == 3
         i, o = fake_openai.USAGE
         assert await src.fetchval("""SELECT count(*) FROM "TaxOcrJob" WHERE status='failed' AND "inputTokens">0""") > 0
         assert await src.fetchval("""SELECT count(*) FROM "TaxOcrJob" WHERE status='done'
@@ -196,6 +202,27 @@ async def verify_pilot(base, origin, password, restart):
         assert not await src.fetchval("""SELECT count(*) FROM "TaxOcrJob" WHERE delivered AND fields IS NOT NULL""")
         assert (await admin.get("/api/admin/taxflow?month=2026-13")).status_code == 400
         assert (await admin.get("/api/admin/taxflow?month=2020-01")).json()["ocr"]["jobs"] == 0
+
+        # 5b. Unpriced names are ranked over the whole month, not a first page of rows: 1000 jobs
+        #     with A (twice in each job) come first by id, 1100 jobs with B after them; then one
+        #     job past row 1000 carries a new name C.
+        owner = await src.fetchval('SELECT id FROM "User" WHERE email=$1', ADMIN)
+        try:
+            await src.execute("""INSERT INTO "TaxOcrJob" (id, "userId", "documentId", status, month, "costUnpriced",
+                  "unpricedModels", "updatedAt")
+                SELECT 'agg-' || lpad(n::text, 5, '0'), $1, 'agg-doc-' || n, 'failed', '2020-02', true,
+                  CASE WHEN n <= 1000 THEN ARRAY['A','A'] ELSE ARRAY['B'] END, now()
+                FROM generate_series(1, 2100) n""", owner)
+            big = (await admin.get("/api/admin/taxflow?month=2020-02")).raise_for_status().json()["ocr"]
+            assert big["unpricedJobs"] == 2100 and big["unpricedModelNames"] == 2
+            assert big["unpricedModels"] == [{"model": "B", "jobs": 1100}, {"model": "A", "jobs": 1000}]
+            await src.execute("""UPDATE "TaxOcrJob" SET "unpricedModels"=ARRAY['C'] WHERE id='agg-01001'""")
+            big = (await admin.get("/api/admin/taxflow?month=2020-02")).raise_for_status().json()["ocr"]
+            assert big["unpricedModels"] == [{"model": "B", "jobs": 1099}, {"model": "A", "jobs": 1000},
+                                             {"model": "C", "jobs": 1}] and big["unpricedModelNames"] == 3
+        finally:
+            await src.execute("""DELETE FROM "TaxOcrJob" WHERE month='2020-02' AND id LIKE 'agg-%'""")
+        print("PASS TF4 unpriced names ranked over all 2,100 jobs of the month (paged), name past row 1000 kept", flush=True)
         print(f"PASS TF4 OCR cost: {db['jobs']} jobs, {db['success']} delivered, unreadable answers still billed, "
               f"${stats['costPerSuccessUsd']} per success at gpt-4o-mini prices, no document text kept", flush=True)
 

@@ -274,6 +274,12 @@ async function main() {
     !html.startsWith('THREW') && ['gpt-4o-mini', 'ไม่มีผู้ให้บริการตอบ', ...odd].every((n) => html.split(n).length - 1 >= 1) &&
     odd.every((n) => html.split(n).length - 1 === 2), html.slice(0, 300))
   check('unpriced note hidden when no job is unpriced', renderToStaticMarkup(createElement(UnpricedNote, { jobs: 0, models: [] })) === '')
+  const top = renderToStaticMarkup(createElement(UnpricedNote, {
+    jobs: 30, models: [{ model: 'x', jobs: 30 }], names: 25, truncatedJobs: 2 }))
+  check('unpriced note says top N of total and how many jobs were truncated',
+    top.includes('แสดง 1 จาก 25') && top.includes('2 งานพบชื่อรุ่นเกิน 20 ชื่อ'), top)
+  const all = renderToStaticMarkup(createElement(UnpricedNote, { jobs: 1, models: [{ model: 'x', jobs: 1 }], names: 1 }))
+  check('unpriced note without the top-N line when every name is listed', !all.includes('แสดง') && !all.includes('เกิน 20'), all)
   process.env.TAXFLOW_OCR_PROVIDERS = 'openai'
   set({}, { openai: 'gpt-4o' })
   r = await readTaxDocument(IMG, 'image/png')
