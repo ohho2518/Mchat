@@ -179,8 +179,13 @@ async def verify_pilot(base, origin, password, restart):
         i, o = fake_openai.USAGE
         assert db["unpriced"] == 1 and db["c"] - db["pc"] == round(i * 0.15 + o * 0.60)
         cost = round(db["c"] / 1e6, 6)
-        # ocr_check 7c's retry is recorded under the snapshot name the fake reported.
-        assert {b["model"] for b in stats["byModel"]} - {"none"} == {"gpt-4o-mini", "gpt-4o-mini-2024-07-18"}
+        # ocr_check 7c's retry is recorded under the snapshot name the fake reported; null = no answer.
+        assert {b["model"] for b in stats["byModel"]} - {None} == {"gpt-4o-mini", "gpt-4o-mini-2024-07-18"}
+        # The name that had no price is listed even though the job's last model is priced.
+        assert stats["unpricedModels"] == [{"model": "gpt-4o-mini-preview", "jobs": 1}]
+        # The fake does not name its model unless told to: those answers are priced as requested.
+        assumed = await src.fetchval('SELECT count(*) FROM "TaxOcrJob" WHERE month=$1 AND "modelAssumed"', m)
+        assert assumed > 0 and stats["assumedJobs"] == assumed
         assert abs(stats["costUsd"] - cost) < 1e-9 and abs(stats["costPerSuccessUsd"] - round(cost / db["success"], 6)) < 1e-9
         # The job with two attempts (one unpriced) is counted once as incomplete.
         assert stats["unpricedJobs"] == 1

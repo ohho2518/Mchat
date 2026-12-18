@@ -104,11 +104,15 @@ export async function claimJob(userId: string, documentId: string, plan: Plan): 
 const tokens = (usage: Usage, model: string | null) => ({
   inputTokens: { increment: usage.input }, outputTokens: { increment: usage.output },
   costMicros: { increment: usage.costMicros }, ...(model ? { model } : {}),
-  // Sticky: once any attempt could not be priced, the job's cost stays marked incomplete.
+  // Sticky: once any attempt could not be priced, the job's cost stays marked incomplete, and
+  // the names that had no price are kept (as reported, max 5 per attempt) so they can be checked.
   ...(usage.unpriced ? { costUnpriced: true } : {}),
+  ...(usage.unpricedModels.length ? { unpricedModels: { push: usage.unpricedModels } } : {}),
+  // Sticky: some answer did not name its model; its cost is priced as the model requested.
+  ...(usage.assumed ? { modelAssumed: true } : {}),
 })
 
-export async function failJob(job: Job, usage: Usage = { input: 0, output: 0, costMicros: 0, unpriced: false }, model: string | null = null) {
+export async function failJob(job: Job, usage: Usage = { input: 0, output: 0, costMicros: 0, unpriced: false, unpricedModels: [], assumed: false }, model: string | null = null) {
   await prisma.$transaction(async (tx) => {
     const won = await tx.taxOcrJob.updateMany({
       where: { id: job.id, status: 'running', updatedAt: job.updatedAt }, data: { status: 'failed', ...tokens(usage, model) },

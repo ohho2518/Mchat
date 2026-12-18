@@ -234,7 +234,8 @@ async def verify_ocr(base, origin, password):
         first = await job(ub, doc10)
         assert first["status"] == "failed" and first["attempts"] == 1
         assert first["costUnpriced"] and first["costMicros"] == 0 and first["inputTokens"] > 0
-        assert first["model"] == "gpt-4o-mini-preview"
+        assert first["model"] == "gpt-4o-mini-preview" and first["unpricedModels"] == ["gpt-4o-mini-preview"]
+        assert not first["modelAssumed"]
         # Retry answered under the verified snapshot name (priced as gpt-4o-mini).
         fake.model = "gpt-4o-mini-2024-07-18"
         try:
@@ -245,6 +246,8 @@ async def verify_ocr(base, origin, password):
         assert again["status"] == "done" and again["attempts"] == 2 and again["costUnpriced"]
         i, o = fake_openai.USAGE
         assert again["model"] == "gpt-4o-mini-2024-07-18" and again["costMicros"] == round(i * 0.15 + o * 0.60)
+        # The unpriced name stays findable after the priced retry; both answers named their model.
+        assert again["unpricedModels"] == ["gpt-4o-mini-preview"] and not again["modelAssumed"]
         print("PASS unpriced attempt marks the job; priced retry does not clear the mark", flush=True)
 
         await src.execute("""UPDATE "UsageQuota" SET "taxOcrCount"=0 WHERE "userId"=$1 AND month=$2""", ub, month())

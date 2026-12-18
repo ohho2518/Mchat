@@ -7,6 +7,9 @@ import type { AddressInfo } from 'node:net'
 import { cleanFields, OcrError, readTaxDocument } from '../../src/lib/taxOcr'
 import { readImage, providerChain, VisionError } from '../../src/lib/ocr/vision'
 import { costUsd, priceKey } from '../../src/lib/ocr/prices'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { ModelRows, UnpricedNote } from '../../src/components/tax/TaxPilotAdmin'
 
 type Mode = 'ok' | 'fail' | 'refusal' | 'bad-image' | 'garbage' | 'empty'
 const mode: Record<string, Mode> = { openai: 'ok', claude: 'ok', gemini: 'ok' }
@@ -238,6 +241,39 @@ async function main() {
   set({}, { openai: 'constructor' })
   r = await readTaxDocument(IMG, 'image/png')
   check('served "constructor": document still read, cost unpriced', r.model === 'constructor' && r.usage.unpriced && !!r.fields.net_amount)
+
+  // Codex review 4: names that had no price are kept as reported; answers without a model name
+  // are priced as the model requested and marked assumed. Both survive fallback and retry sums.
+  set({}, {})
+  r = await readTaxDocument(IMG, 'image/png')
+  check('no model name in the answer → priced as requested, assumed', r.model === 'gpt-4o-mini' && r.usage.costMicros === 210 &&
+    r.usage.assumed && !r.usage.unpriced && r.usage.unpricedModels.length === 0, JSON.stringify(r.usage))
+  set({}, { openai: 'gpt-4o-mini-2024-07-18' })
+  r = await readTaxDocument(IMG, 'image/png')
+  check('named answer → not assumed', !r.usage.assumed && r.usage.costMicros === 210)
+  process.env.TAXFLOW_OCR_PROVIDERS = 'claude,gemini,openai'
+  set({ claude: 'refusal', gemini: 'empty' }, { claude: 'claude-sonnet-5-6', gemini: 'gemini-9-pro' })
+  r = await readTaxDocument(IMG, 'image/png')
+  check('fallback chain keeps every unpriced name; openai answer without a name marks assumed',
+    r.model === 'gpt-4o-mini' && r.usage.unpricedModels.join() === 'claude-sonnet-5-6,gemini-9-pro' &&
+    r.usage.unpriced && r.usage.assumed && r.usage.input === 6000 && r.usage.costMicros === 210, JSON.stringify(r.usage))
+  process.env.TAXFLOW_OCR_PROVIDERS = 'openai'
+
+  // Admin rows render provider names as plain text, including Object member names.
+  const odd = ['__proto__', 'constructor', 'toString', 'hasOwnProperty']
+  let html = ''
+  try {
+    html = renderToStaticMarkup(createElement('dl', null, createElement(ModelRows, { rows: [
+      { model: 'gpt-4o-mini', jobs: 3, success: 2, costUsd: 0.001, costPerSuccessUsd: 0.0005 },
+      { model: null, jobs: 1, success: 0, costUsd: 0, costPerSuccessUsd: null },
+      ...odd.map((model) => ({ model, jobs: 1, success: 1, costUsd: 0, costPerSuccessUsd: 0 })),
+    ] })))
+    html += renderToStaticMarkup(createElement(UnpricedNote, { jobs: 4, models: odd.map((model) => ({ model, jobs: 1 })) }))
+  } catch (err) { html = 'THREW ' + String(err) }
+  check('admin rows: __proto__/constructor/toString/hasOwnProperty shown as names, null labelled, no throw',
+    !html.startsWith('THREW') && ['gpt-4o-mini', 'ไม่มีผู้ให้บริการตอบ', ...odd].every((n) => html.split(n).length - 1 >= 1) &&
+    odd.every((n) => html.split(n).length - 1 === 2), html.slice(0, 300))
+  check('unpriced note hidden when no job is unpriced', renderToStaticMarkup(createElement(UnpricedNote, { jobs: 0, models: [] })) === '')
   process.env.TAXFLOW_OCR_PROVIDERS = 'openai'
   set({}, { openai: 'gpt-4o' })
   r = await readTaxDocument(IMG, 'image/png')

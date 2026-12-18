@@ -53,7 +53,9 @@ export async function GET(req: Request) {
       _count: { _all: true }, _sum: { inputTokens: true, outputTokens: true, costMicros: true },
     })
     let jobs = 0, done = 0, failed = 0, success = 0, inputTokens = 0, outputTokens = 0, micros = 0
-    const models = new Map<string, { model: string; jobs: number; success: number; inputTokens: number; outputTokens: number; micros: number }>()
+    // Grouped by each job's LAST model (fallbacks and retries add their cost to that group).
+    // model null = no provider answered (e.g. not configured). Keys never collide with a name.
+    const models = new Map<string, { model: string | null; jobs: number; success: number; inputTokens: number; outputTokens: number; micros: number }>()
     for (const g of groups) {
       const n = g._count._all
       const ok = g.status === 'done' && g.delivered ? n : 0
@@ -63,18 +65,28 @@ export async function GET(req: Request) {
       if (g.status === 'failed') failed += n
       success += ok
       inputTokens += i; outputTokens += o; micros += c
-      const key = g.model ?? 'none'   // none = no provider answered (e.g. not configured)
-      const m = models.get(key) ?? { model: key, jobs: 0, success: 0, inputTokens: 0, outputTokens: 0, micros: 0 }
+      const key = g.model === null ? 'null' : 'm:' + g.model
+      const m = models.get(key) ?? { model: g.model, jobs: 0, success: 0, inputTokens: 0, outputTokens: 0, micros: 0 }
       m.jobs += n; m.success += ok; m.inputTokens += i; m.outputTokens += o; m.micros += c
       models.set(key, m)
     }
     // Jobs with tokens from a model that has no price yet: costUsd is a lower bound until priced.
+    // unpricedModels: the names that had no price, counted once per job, as recorded when the
+    // answer arrived (a later retry under a priced name does not hide them).
+    const incomplete = await prisma.taxOcrJob.findMany({
+      where: { month, costUnpriced: true }, select: { unpricedModels: true }, take: 1000,
+    })
     const unpricedJobs = await prisma.taxOcrJob.count({ where: { month, costUnpriced: true } })
+    const names = new Map<string, number>()
+    for (const j of incomplete) for (const n of new Set(j.unpricedModels)) names.set(n, (names.get(n) ?? 0) + 1)
+    const unpricedModels = [...names].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([model, jobs]) => ({ model, jobs }))
+    // Jobs where some answer did not name its model: priced as the model requested (estimate).
+    const assumedJobs = await prisma.taxOcrJob.count({ where: { month, modelAssumed: true } })
     const costUsd = round(micros / 1e6)
     return reply({
       pilotOnly: pilotOnly(), members,
       ocr: {
-        month, jobs, done, failed, success, inputTokens, outputTokens, costUsd, unpricedJobs,
+        month, jobs, done, failed, success, inputTokens, outputTokens, costUsd, unpricedJobs, unpricedModels, assumedJobs,
         costPerSuccessUsd: success === 0 ? null : round(costUsd / success),
         byModel: [...models.values()].sort((a, b) => b.jobs - a.jobs).map(({ micros: c, ...m }) => ({
           ...m, costUsd: round(c / 1e6), costPerSuccessUsd: m.success === 0 ? null : round(c / 1e6 / m.success),

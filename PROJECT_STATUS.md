@@ -238,6 +238,8 @@ Stripe account ใช้ร่วมกับ d_PDFx (`dPRO ai INNOTECH`) — ke
 
 ## In Progress
 
+- 2026-12-18 [รีวิวรอบ 4 ช่วง 1d99b89..6b193d3](docs/plan/CODEX-REVIEW-1d99b89-6b193d3-20261218.md) ปิดข้อพบรอบสามใน prices.ts ชุด OCR ผ่าน พบ P2 การแสดงชื่อในหน้าแอดมินและ P3 การติดตามรุ่นที่ขาดราคา — แก้แล้ว 2026-12-18: ป้ายชื่อรุ่นไม่อ่านจาก object แสดงชื่อที่ขาดราคาจาก `unpricedModels` และนับงาน `modelAssumed` (migration 20261218000300) ผ่าน Local Staging 83 PASS
+
 - 2026-12-18 [รีวิวรอบ 3 ช่วง 8c8b357..1d99b89](docs/plan/CODEX-REVIEW-8c8b357-1d99b89-20261218.md) OCR จำลองผ่าน พบ P2 จับคู่ราคา snapshot ข้ามผู้ให้บริการ และ P3 ชื่อชน property สืบทอด — แก้แล้ว 2026-12-18: เลิกใช้ regex ราคาให้เฉพาะชื่อในตารางและ snapshot ที่ยืนยันแล้ว (`gpt-4o-mini-2024-07-18`) ตรวจ `Object.hasOwn` ผ่าน Local Staging 82 PASS
 
 - 2026-12-18 [รีวิวรอบ 2 ช่วง 8a442cf..8c8b357](docs/plan/CODEX-REVIEW-8a442cf-8c8b357-20261218.md) เหลือ P2 การจับคู่ชื่อรุ่น OCR ที่ยังไม่ยืนยันราคา ชุดจำลองผ่าน — แก้แล้ว 2026-12-18: `priceKey` รับเฉพาะชื่อตรงหรือ snapshot วันที่/เลข 3 หลัก ส่วนต่อท้ายอื่นไม่คิดราคาและติด `costUnpriced` (ส่งซ้ำแล้วไม่ล้าง) ผ่าน Local Staging 82 PASS

@@ -94,6 +94,8 @@ model TaxOcrJob {
   costMicros Int      @default(0) // US$ x 1,000,000, priced per model at call time (src/lib/ocr/prices.ts)
   model      String?  // last model that answered, as the provider reports it (else the one requested)
   costUnpriced Boolean @default(false) // some billed tokens had no price in prices.ts: costMicros is short
+  unpricedModels String[] @default([]) // model names that had no price, as reported (per attempt, max 5 each)
+  modelAssumed Boolean @default(false) // some billed answer did not name its model: priced as the model requested
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)

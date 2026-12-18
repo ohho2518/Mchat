@@ -12,8 +12,11 @@ type Ocr = {
   month: string; jobs: number; done: number; failed: number; success: number
   inputTokens: number; outputTokens: number; costUsd: number; costPerSuccessUsd: number | null
   unpricedJobs: number
-  byModel: { model: string; jobs: number; success: number; costUsd: number; costPerSuccessUsd: number | null }[]
+  unpricedModels: { model: string; jobs: number }[]
+  assumedJobs: number
+  byModel: ModelRow[]
 }
+type ModelRow = { model: string | null; jobs: number; success: number; costUsd: number; costPerSuccessUsd: number | null }
 type Data = { pilotOnly: boolean; members: Member[]; ocr: Ocr }
 
 const ERRORS: Record<string, string> = {
@@ -28,7 +31,34 @@ function thaiMonth() {
 }
 
 const usd = (n: number | null) => (n === null ? '—' : `$${n.toFixed(4)}`)
-const MODEL_LABEL: Record<string, string> = { none: 'ไม่มีผู้ให้บริการตอบ' }
+
+/**
+ * Cost rows per model (the job's last model). Names come from providers, so they are shown as
+ * text only, never used as object keys: "__proto__" or "constructor" print as themselves.
+ */
+export function ModelRows({ rows }: { rows: ModelRow[] }) {
+  return rows.map((m, i) => (
+    <Fragment key={i}>
+      <dt className="truncate pl-2 text-gray-500">{m.model === null ? 'ไม่มีผู้ให้บริการตอบ' : m.model} ({m.success}/{m.jobs})</dt>
+      <dd className="text-right text-gray-500">{usd(m.costUsd)} · ต่อรายการ {usd(m.costPerSuccessUsd)}</dd>
+    </Fragment>
+  ))
+}
+
+/** Model names that had no price this month, with how many jobs met each. */
+export function UnpricedNote({ jobs, models }: { jobs: number; models: { model: string; jobs: number }[] }) {
+  if (jobs <= 0) return null
+  return (
+    <div className="text-xs text-amber-700">
+      <p>ต้นทุนยังไม่ครบ: {jobs} งานใช้รุ่นที่ยังไม่มีราคาใน src/lib/ocr/prices.ts (ยอดด้านบนต่ำกว่าจริง)</p>
+      {models.length > 0 && (
+        <ul className="list-disc pl-5">
+          {models.map((m, i) => <li key={i}><span className="font-mono">{m.model}</span> · {m.jobs} งาน</li>)}
+        </ul>
+      )}
+    </div>
+  )
+}
 
 export function TaxPilotAdmin() {
   const [month, setMonth] = useState(thaiMonth)
@@ -158,21 +188,18 @@ export function TaxPilotAdmin() {
                 <dd className="text-right font-medium text-gray-800">
                   {data.ocr.success === 0 ? '—' : usd(data.ocr.costPerSuccessUsd)}
                 </dd>
-                {data.ocr.byModel.length > 1 && data.ocr.byModel.map((m) => (
-                  <Fragment key={m.model}>
-                    <dt className="truncate pl-2 text-gray-500">{MODEL_LABEL[m.model] ?? m.model} ({m.success}/{m.jobs})</dt>
-                    <dd className="text-right text-gray-500">{usd(m.costUsd)} · ต่อรายการ {usd(m.costPerSuccessUsd)}</dd>
-                  </Fragment>
-                ))}
+                {(data.ocr.byModel.length > 1 || data.ocr.unpricedJobs > 0) && <ModelRows rows={data.ocr.byModel} />}
               </dl>
             )}
-            {data?.ocr && data.ocr.unpricedJobs > 0 && (
-              <p className="text-xs text-amber-700">
-                ต้นทุนยังไม่ครบ: {data.ocr.unpricedJobs} งานใช้รุ่นที่ยังไม่มีราคาใน src/lib/ocr/prices.ts (ยอดด้านบนต่ำกว่าจริง)
+            {data?.ocr && <UnpricedNote jobs={data.ocr.unpricedJobs} models={data.ocr.unpricedModels} />}
+            {data?.ocr && data.ocr.assumedJobs > 0 && (
+              <p className="text-xs text-gray-500">
+                ราคาประมาณการ: {data.ocr.assumedJobs} งานมีคำตอบที่ผู้ให้บริการไม่ระบุชื่อรุ่น จึงคิดตามรุ่นที่ขอ
               </p>
             )}
             <p className="text-[11px] text-gray-400">
-              รวมต้นทุนของงานที่ล้มเหลวด้วย · คิดราคาตามรุ่นที่ใช้จริงตอนเรียก (src/lib/ocr/prices.ts)
+              รวมต้นทุนของงานที่ล้มเหลวด้วย · คิดราคาตามรุ่นที่ตอบแต่ละครั้ง (src/lib/ocr/prices.ts) ·
+              แถวรายรุ่นจัดตามรุ่นสุดท้ายของงาน ต้นทุนจาก fallback หรือ retry รวมอยู่ในแถวนั้น
             </p>
           </div>
         </>}

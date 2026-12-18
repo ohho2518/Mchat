@@ -24,20 +24,37 @@ const KEYS: Record<Provider, string> = {
 // Token counts and cost only. No image or text is kept.
 // costMicros = US dollars x 1,000,000, priced at the model that answered, at the time of the call.
 // unpriced = some billed tokens came from a model with no price in prices.ts: costMicros is short.
-export type Usage = { input: number; output: number; costMicros: number; unpriced: boolean }
-export const NO_USAGE: Usage = { input: 0, output: 0, costMicros: 0, unpriced: false }
+//   unpricedModels = those model names, as reported, recorded when the answer arrives (max 5).
+// assumed = some billed answer did not say which model served it: it was priced as the model
+//   requested, so the cost is an estimate, not a provider-confirmed figure.
+export type Usage = {
+  input: number; output: number; costMicros: number
+  unpriced: boolean; unpricedModels: string[]; assumed: boolean
+}
+export const NO_USAGE: Usage = { input: 0, output: 0, costMicros: 0, unpriced: false, unpricedModels: [], assumed: false }
+const MAX_UNPRICED_NAMES = 5
 const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0)
 const add = (a: Usage, b: Usage): Usage => ({
   input: a.input + b.input, output: a.output + b.output, costMicros: a.costMicros + b.costMicros,
   unpriced: a.unpriced || b.unpriced,
+  unpricedModels: [...new Set([...a.unpricedModels, ...b.unpricedModels])].slice(0, MAX_UNPRICED_NAMES),
+  assumed: a.assumed || b.assumed,
 })
-function used(model: string, input: number, output: number): Usage {
-  const usd = costUsd(model, new Date().toISOString().slice(0, 10), input, output)
-  return { input, output, costMicros: usd === null ? 0 : Math.round(usd * 1e6), unpriced: usd === null && input + output > 0 }
+type Served = { name: string; assumed: boolean }
+function used(model: Served, input: number, output: number): Usage {
+  const usd = costUsd(model.name, new Date().toISOString().slice(0, 10), input, output)
+  const billed = input + output > 0
+  const unpriced = usd === null && billed
+  return {
+    input, output, costMicros: usd === null ? 0 : Math.round(usd * 1e6),
+    unpriced, unpricedModels: unpriced ? [model.name] : [], assumed: billed && model.assumed,
+  }
 }
-/** The model the provider says answered, or the one requested when it does not say. */
-const served = (reported: unknown, requested: string) =>
-  typeof reported === 'string' && reported.trim() ? reported.trim().slice(0, 100) : requested
+/** The model the provider says answered, or the one requested (assumed) when it does not say. */
+const served = (reported: unknown, requested: string): Served =>
+  typeof reported === 'string' && reported.trim()
+    ? { name: reported.trim().slice(0, 100), assumed: false }
+    : { name: requested, assumed: true }
 
 export type VisionErrorKind = 'configuration' | 'unreadable' | 'provider'
 export class VisionError extends Error {
@@ -106,8 +123,8 @@ const openai: Attempt = async (req, key, signal) => {
   const actual = served(data?.model, model)
   const usage = used(actual, count(data?.usage?.prompt_tokens), count(data?.usage?.completion_tokens))
   const text = data?.choices?.[0]?.message?.content
-  if (typeof text !== 'string') throw new VisionError('provider', usage, actual)
-  return { text, usage, model: actual }
+  if (typeof text !== 'string') throw new VisionError('provider', usage, actual.name)
+  return { text, usage, model: actual.name }
 }
 
 const claude: Attempt = async (req, key, signal) => {
@@ -138,10 +155,10 @@ const claude: Attempt = async (req, key, signal) => {
   // A fallback model may have served the call: price and record the model that answered.
   const actual = served(res.model, model)
   const usage = used(actual, count(res.usage?.input_tokens), count(res.usage?.output_tokens))
-  if (res.stop_reason === 'refusal') throw new VisionError('provider', usage, actual)
+  if (res.stop_reason === 'refusal') throw new VisionError('provider', usage, actual.name)
   const text = res.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('')
-  if (!text) throw new VisionError('provider', usage, actual)
-  return { text, usage, model: actual }
+  if (!text) throw new VisionError('provider', usage, actual.name)
+  return { text, usage, model: actual.name }
 }
 
 const gemini: Attempt = async (req, key, signal) => {
@@ -171,8 +188,8 @@ const gemini: Attempt = async (req, key, signal) => {
   const text = Array.isArray(parts)
     ? parts.filter((p) => p && !p.thought && typeof p.text === 'string').map((p) => p.text as string).join('')
     : ''
-  if (!text) throw new VisionError('provider', usage, actual)
-  return { text, usage, model: actual }
+  if (!text) throw new VisionError('provider', usage, actual.name)
+  return { text, usage, model: actual.name }
 }
 
 const ATTEMPTS: Record<Provider, Attempt> = { openai, claude, gemini }
