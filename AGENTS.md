@@ -38,8 +38,13 @@ Your job: develop, maintain, debug, refactor, document, and improve this project
 | กฎความปลอดภัยตอนแก้โค้ด / ฐานข้อมูล / UI | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\WORKING_RULES.md` |
 | สภาพแวดล้อมเครื่องที่ใช้พัฒนา | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\ENVIRONMENT.md` |
 | ตัวเลข / ชื่อลูกค้า / อีเมล ที่ใช้ในเอกสารส่งออก | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\CANONICAL_FACTS.md` |
+| **พอร์ตของบริการใน eco + กติกา bind** (ก่อนจองพอร์ตใหม่ทุกครั้ง) | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\SERVICE_PORTS.md` |
+| **กติกาสองเครื่อง Dev/Runtime** (ก่อน commit · ก่อนแตะ `.env` · ก่อนตั้ง service) | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\MACHINE_ROLES.md` |
 | พรอมป์ต์มาตรฐาน (สร้างเอกสาร / วิเคราะห์ระบบเดิม) | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\prompts\` |
+| **มาตรฐานกลาง Code & Doc** — LINE Login (PROTOCOL-003) · สมาชิก/ชำระเงิน · Affiliate · Handoff (เปิดก่อนทำระบบ login / สมาชิก / affiliate ทุกครั้ง) | `Z:\Dev_Proj\0_CORE\CENTER._Protocol\README.md` |
 | กติกาของคลังกลางเอง | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\README.md` |
+
+**ก่อนเริ่มงานทุกครั้ง:** เปิด `Z:\Dev_Proj\0_CORE\CENTER._Protocol\README.md` ตรวจว่ามีโปรโตคอลกลางใหม่/เวอร์ชันใหม่ที่โครงการนี้ยังไม่ทำตาม แล้วบันทึกใน PROJECT_STATUS หัวข้อ `📐 โปรโตคอลกลางที่ทำตามแล้ว` (บล็อกเต็ม: `0_CORE\CENTER._Protocol\POINTER_BLOCK_CENTER.md`)
 
 **กฎเหล็ก 3 ข้อ**
 
