@@ -7,7 +7,7 @@ KEY = "sk-fixture-not-a-real-key"
 USAGE = (1200, 80)   # prompt, completion tokens per answered call
 FIELDS = {
     "doc_type": "withholding_cert", "issuer_name": "บริษัท ตัวอย่าง จำกัด",
-    "issuer_tax_id": "0-1055-55000-00-0", "document_date": "2026-11-30",
+    "issuer_tax_id": "0-1055-55000-00-5", "document_date": "2026-11-30",
     "gross_amount": "10,000.00", "withholding_amount": "300.00", "net_amount": "9700.00",
 }
 

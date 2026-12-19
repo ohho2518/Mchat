@@ -92,7 +92,7 @@ async def verify_ocr(base, origin, password):
         fields = {r["field_name"]: r for r in await dst.fetch(
             "SELECT * FROM extraction_fields WHERE run_id=$1", first["id"])}
         assert len(fields) == 7 and fields["gross_amount"]["raw_value"] == "10000.00"
-        assert fields["issuer_tax_id"]["raw_value"] == "0105555000000"
+        assert fields["issuer_tax_id"]["raw_value"] == "0105555000005"
         assert {f["review_state"] for f in fields.values()} == {"needs_review"}
         assert await dst.fetchval("SELECT state FROM documents WHERE id=$1", doc) == "needs_review"
         print("PASS TF2.2 OCR charged once, 7 values awaiting review, MChat copy cleared", flush=True)

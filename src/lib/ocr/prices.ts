@@ -1,5 +1,5 @@
 // USD per 1M tokens, by model, from the date given (YYYY-MM-DD, first day the price applies).
-// Checked 2026-12-17 (docs/plan/TF4-COST-OCR.md). Update here when a provider changes prices.
+// Checked 2026-12-17, Haiku 5.5 added 2026-12-19 (docs/plan/TF4-COST-OCR.md). Update here when a provider changes prices.
 type Price = { from: string; input: number; output: number }
 
 const PRICES: Record<string, Price[]> = {
@@ -7,6 +7,8 @@ const PRICES: Record<string, Price[]> = {
   'claude-sonnet-5-5': [{ from: '2026-01-01', input: 2, output: 10 }],
   // Server-side fallback target for a Sonnet 5.5 decline.
   'claude-sonnet-5': [{ from: '2026-01-01', input: 2, output: 10 }],
+  // Prompts up to 100K tokens (one image is ~4-6K). Checked 2026-12-19.
+  'claude-haiku-5-5': [{ from: '2026-01-01', input: 0.1, output: 0.5 }],
   // Gemini Flash doubles from 2027-01-01.
   'gemini-3.6-flash': [
     { from: '2026-01-01', input: 0.75, output: 3.75 },

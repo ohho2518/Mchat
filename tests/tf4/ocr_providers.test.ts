@@ -1,10 +1,10 @@
 /**
- * TF4 · OCR provider chain (OpenAI / Claude / Gemini) against a loopback fake. No real calls.
+ * TF4 · OCR provider chain (OpenAI / Claude Sonnet / Claude Haiku / Gemini) against a loopback fake. No real calls.
  * Run: npx tsx tests/tf4/ocr_providers.test.ts
  */
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { cleanFields, OcrError, readTaxDocument } from '../../src/lib/taxOcr'
+import { cleanFields, OcrError, readTaxDocument, validTaxId } from '../../src/lib/taxOcr'
 import { readImage, providerChain, VisionError } from '../../src/lib/ocr/vision'
 import { costUsd, priceKey } from '../../src/lib/ocr/prices'
 import { createElement } from 'react'
@@ -12,14 +12,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { ModelRows, UnpricedNote } from '../../src/components/tax/TaxPilotAdmin'
 
 type Mode = 'ok' | 'fail' | 'refusal' | 'bad-image' | 'garbage' | 'empty'
-const mode: Record<string, Mode> = { openai: 'ok', claude: 'ok', gemini: 'ok' }
+const mode: Record<string, Mode> = { openai: 'ok', claude: 'ok', haiku: 'ok', gemini: 'ok' }
 // Model name the fake reports back (as a provider does with dated/fallback names); unset = none.
 const served: Record<string, string | undefined> = {}
 // Request bodies are inspected loosely across three provider shapes.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const seen: { provider: string; path: string; headers: http.IncomingHttpHeaders; body: any }[] = []
 const FIELDS = {
-  doc_type: 'withholding_cert', issuer_name: 'บริษัท ตัวอย่าง จำกัด', issuer_tax_id: '0105555000000',
+  doc_type: 'withholding_cert', issuer_name: 'บริษัท ตัวอย่าง จำกัด', issuer_tax_id: '0105555000005',
   document_date: '2026-11-30', gross_amount: '10000.00', withholding_amount: '300.00', net_amount: '9700.00',
 }
 
@@ -35,7 +35,8 @@ const server = http.createServer((req, res) => {
   req.on('end', () => {
     const body = JSON.parse(chunks || '{}')
     const path = req.url ?? ''
-    const provider = path.startsWith('/v1/chat') ? 'openai' : path.startsWith('/v1/messages') ? 'claude' : 'gemini'
+    const provider = path.startsWith('/v1/chat') ? 'openai'
+      : path.startsWith('/v1/messages') ? (body.model === 'claude-haiku-5-5' ? 'haiku' : 'claude') : 'gemini'
     seen.push({ provider, path, headers: req.headers, body })
     const m = mode[provider]
     if (m === 'fail') return send(res, 500, { error: { type: 'server_error', message: 'x' } })
@@ -47,9 +48,9 @@ const server = http.createServer((req, res) => {
         choices: m === 'empty' ? [] : [{ message: { content: answer } }], usage: { prompt_tokens: 1000, completion_tokens: 100 },
       })
     }
-    if (provider === 'claude') {
+    if (provider === 'claude' || provider === 'haiku') {
       return send(res, 200, {
-        id: 'msg_fixture', type: 'message', role: 'assistant', model: served.claude ?? 'claude-sonnet-5-5',
+        id: 'msg_fixture', type: 'message', role: 'assistant', model: served[provider] ?? body.model,
         content: m === 'refusal' ? [] : [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: answer }],
         stop_reason: m === 'refusal' ? 'refusal' : 'end_turn', stop_sequence: null,
         usage: { input_tokens: 3000, output_tokens: 50 },
@@ -73,8 +74,8 @@ async function expectError(p: Promise<unknown>): Promise<OcrError | VisionError 
 }
 const IMG = Buffer.from('fake-png')
 const set = (o: Partial<typeof mode>, s: typeof served = {}) => {
-  Object.assign(mode, { openai: 'ok', claude: 'ok', gemini: 'ok' }, o)
-  for (const k of ['openai', 'claude', 'gemini']) served[k] = s[k]
+  Object.assign(mode, { openai: 'ok', claude: 'ok', haiku: 'ok', gemini: 'ok' }, o)
+  for (const k of ['openai', 'claude', 'haiku', 'gemini']) served[k] = s[k]
   seen.length = 0
 }
 
@@ -91,12 +92,50 @@ async function main() {
   check('chain: order kept, unknown + duplicate dropped',
     providerChain(' Claude, foo ,gemini,claude,openai').join() === 'claude,gemini,openai')
 
+  check('chain: haiku is a provider', providerChain('haiku,claude,openai').join() === 'haiku,claude,openai')
+
+  // 0. Haiku 5.5 first (2026-12-19): adaptive thinking at effort low, no server-side fallback, same schema
+  process.env.TAXFLOW_OCR_PROVIDERS = 'haiku,claude,openai'
+  set({})
+  let r0 = await readTaxDocument(IMG, 'image/png')
+  const h = seen[0]
+  check('haiku answers', r0.model === 'claude-haiku-5-5' && r0.fields.issuer_tax_id === '0105555000005' && seen.length === 1,
+    JSON.stringify({ model: r0.model, fields: r0.fields }))
+  check('haiku request: thinking adaptive + effort low, room for thinking, no fallbacks, schema, image',
+    h.body.model === 'claude-haiku-5-5' && h.body.thinking?.type === 'adaptive' && h.body.output_config?.effort === 'low' &&
+    h.body.max_tokens === 4096 && h.body.fallbacks === undefined &&
+    !String(h.headers['anthropic-beta'] ?? '').includes('server-side-fallback') &&
+    h.body.output_config?.format?.type === 'json_schema' && h.body.messages[0].content[0].source.data === IMG.toString('base64'),
+    JSON.stringify(h.body).slice(0, 300))
+  check('haiku cost: 3000 in x $0.10 + 50 out x $0.50 = 325 micro-USD',
+    r0.usage.input === 3000 && r0.usage.output === 50 && r0.usage.costMicros === 325 && !r0.usage.unpriced, JSON.stringify(r0.usage))
+  set({ haiku: 'refusal' })
+  r0 = await readTaxDocument(IMG, 'image/png')
+  check('haiku refusal → sonnet answers, both billed',
+    r0.model === 'claude-sonnet-5-5' && seen.map((x) => x.provider).join() === 'haiku,claude' &&
+    r0.usage.input === 6000 && r0.usage.costMicros === 325 + 6500, JSON.stringify(r0.usage))
+  set({ haiku: 'fail' })
+  r0 = await readTaxDocument(IMG, 'image/png')
+  check('haiku 500 → sonnet answers', r0.model === 'claude-sonnet-5-5' && seen.map((x) => x.provider).join() === 'haiku,claude')
+  set({})
+  await readImage({ providers: ['haiku'], prompt: 'p', image: 'aGk=', mime: 'image/jpeg', detail: 'auto', maxTokens: 200, timeoutMs: 5000 })
+  check('slip on haiku: free text, thinking adaptive + effort low',
+    !seen[0].body.output_config?.format && seen[0].body.output_config?.effort === 'low' && seen[0].body.thinking?.type === 'adaptive')
+
+  // Tax ID check digit: a misread number is dropped for the user to fill in.
+  check('tax id: valid check digits pass', ['0105555000005', '0948644809743'].every(validTaxId))
+  check('tax id: swapped digits / bad check digit / wrong length fail',
+    !['0948644980743', '0105555000000', '010555500000', 'abcdefghijklm'].some(validTaxId))
+  check('cleanFields drops a tax id with a bad check digit',
+    cleanFields({ issuer_tax_id: '0-9486-44980-74-3' }).issuer_tax_id === null &&
+    cleanFields({ issuer_tax_id: '0-9486-44809-74-3' }).issuer_tax_id === '0948644809743')
+
   // 1. Claude first, answers
   process.env.TAXFLOW_OCR_PROVIDERS = 'claude,gemini,openai'
   set({})
   let r = await readTaxDocument(IMG, 'image/png')
   const c = seen[0]
-  check('claude answers', r.model === 'claude-sonnet-5-5' && r.fields.issuer_tax_id === '0105555000000' && seen.length === 1)
+  check('claude answers', r.model === 'claude-sonnet-5-5' && r.fields.issuer_tax_id === '0105555000005' && seen.length === 1)
   check('claude request: thinking off, fallback, schema, image',
     c.body.thinking?.type === 'between_tools' && c.body.fallbacks === 'default' &&
     String(c.headers['anthropic-beta']).includes('server-side-fallback-2026-07-01') &&
@@ -189,7 +228,7 @@ async function main() {
   set({ claude: 'refusal' }, { claude: 'claude-sonnet-5', gemini: 'gemini-3.6-flash-001' })
   r = await readTaxDocument(IMG, 'image/png')
   check('unverified gemini-3.6-flash-001: fields read, name kept, its tokens unpriced',
-    r.model === 'gemini-3.6-flash-001' && r.fields.issuer_tax_id === '0105555000000' &&
+    r.model === 'gemini-3.6-flash-001' && r.fields.issuer_tax_id === '0105555000005' &&
     r.usage.input === 5000 && r.usage.costMicros === 6500 && r.usage.unpriced, JSON.stringify(r))
   set({ claude: 'refusal', gemini: 'empty' }, { claude: 'claude-sonnet-5', gemini: 'gemini-9-pro' })
   process.env.TAXFLOW_OCR_PROVIDERS = 'claude,gemini'
@@ -221,6 +260,7 @@ async function main() {
   const KNOWN: Record<string, string> = {
     'gpt-4o-mini': 'gpt-4o-mini', 'gpt-4o-mini-2024-07-18': 'gpt-4o-mini',
     'claude-sonnet-5-5': 'claude-sonnet-5-5', 'claude-sonnet-5': 'claude-sonnet-5', 'gemini-3.6-flash': 'gemini-3.6-flash',
+    'claude-haiku-5-5': 'claude-haiku-5-5',
   }
   const UNKNOWN = [
     'gpt-4o-mini-20260101', 'claude-sonnet-5-001', 'gemini-3.6-flash-2026-01-01', 'gpt-4o-mini-2026-99-99',

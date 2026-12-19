@@ -3,7 +3,7 @@ import { providerChain, readImage, VisionError, NO_USAGE, type Usage } from '@/l
 
 // TF2.2 · Reads one tax document image. Values are suggestions for the user to confirm
 // in TaxFlow, never written to transactions or tax totals directly.
-// TF4 · Provider order from TAXFLOW_OCR_PROVIDERS (e.g. "claude,gemini,openai"); default openai.
+// TF4 · Provider order from TAXFLOW_OCR_PROVIDERS (e.g. "haiku,claude,openai"); default openai.
 export type { Usage }
 export const OCR_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
@@ -15,11 +15,20 @@ export type FieldName = typeof FIELD_NAMES[number]
 export type Fields = Record<FieldName, string | null>
 
 const amount = /^\d{1,13}(\.\d{1,2})?$/
+
+/** Thai 13-digit tax/ID number with a valid mod-11 check digit. Catches swapped or misread digits. */
+export function validTaxId(v: string): boolean {
+  if (!/^\d{13}$/.test(v)) return false
+  let sum = 0
+  for (let i = 0; i < 12; i++) sum += Number(v[i]) * (13 - i)
+  return (11 - (sum % 11)) % 10 === Number(v[12])
+}
 // Anything that does not match is dropped to null and left for the user to fill in.
 export const FIELD_RULES: Record<FieldName, (v: string) => boolean> = {
   doc_type: (v) => ['withholding_cert', 'receipt', 'bank_slip', 'invoice', 'other'].includes(v),
   issuer_name: (v) => v.length <= 200,
-  issuer_tax_id: (v) => /^\d{13}$/.test(v),
+  // A misread number fails the check digit (TF4-COST: Haiku 5.5 swapped 809 → 980) and is left blank.
+  issuer_tax_id: validTaxId,
   document_date: (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z')),
   gross_amount: (v) => amount.test(v),
   withholding_amount: (v) => amount.test(v),

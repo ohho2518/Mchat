@@ -38,7 +38,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Payment | Stripe Checkout (บัตร + PromptPay, THB) — ช่องทางหลัก · Omise + manual PromptPay — สำรอง |
 | Database | Supabase PostgreSQL + Prisma ORM v6 |
 | Voice | Web Speech API built-in (lang=th-TH) |
-| OCR | `src/lib/ocr/vision.ts` เลือกผู้ให้บริการตามลำดับใน env: OpenAI `gpt-4o-mini` (ค่าเริ่มต้น) · Claude `claude-sonnet-5-5` (@anthropic-ai/sdk) · Gemini `gemini-3.6-flash` (REST) |
+| OCR | `src/lib/ocr/vision.ts` เลือกผู้ให้บริการตามลำดับใน env: OpenAI `gpt-4o-mini` (ค่าเริ่มต้น, ปิด 2027-01-14) · `haiku` = Claude `claude-haiku-5-5` thinking adaptive/effort low (แนะนำ) · `claude` = `claude-sonnet-5-5` (@anthropic-ai/sdk) · Gemini `gemini-3.6-flash` (REST) |
 | Export | xlsx + papaparse |
 | PWA | public/manifest.json + public/sw.js + src/app/PwaRegister.tsx |
 | Package manager | npm |
@@ -221,7 +221,7 @@ NEXTAUTH_URL="http://localhost:3000"  # production: https://mchat-git-main-vinit
 OPENAI_API_KEY="sk-..."               # OCR ผู้ให้บริการค่าเริ่มต้น (gpt-4o-mini)
 ANTHROPIC_API_KEY="sk-ant-..."        # OCR ผ่าน Claude (ถ้าอยู่ใน OCR_PROVIDERS / TAXFLOW_OCR_PROVIDERS)
 GEMINI_API_KEY="..."                  # OCR ผ่าน Gemini (เช่นเดียวกัน)
-OCR_PROVIDERS="openai"                # ลำดับผู้ให้บริการ OCR สลิป เช่น "claude,gemini,openai" — ตัวแรกล้ม/ปฏิเสธ/ไม่มี key → ตัวถัดไป
+OCR_PROVIDERS="openai"                # ลำดับผู้ให้บริการ OCR สลิป (openai|haiku|claude|gemini) แนะนำ "haiku,openai" — ตัวแรกล้ม/ปฏิเสธ/ไม่มี key → ตัวถัดไป
 
 # Payment — Stripe เป็นช่องทางหลัก (ถ้าไม่ตั้ง /pricing จะ fallback manual PromptPay)
 STRIPE_SECRET_KEY="sk_test_..."       # สร้าง Checkout Session + verify webhook

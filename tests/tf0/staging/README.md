@@ -69,6 +69,8 @@ $py = "$v/Scripts/python.exe"
 npm.cmd install --prefix $v --ignore-scripts @embedded-postgres/windows-x64@19.0.0-beta.20
 New-Item -ItemType Directory -Path $c,$w | Out-Null
 Copy-Item src,public,prisma,package.json,package-lock.json,tsconfig.json,next.config.ts,postcss.config.mjs,eslint.config.mjs,tests/tf0/staging/smoke.cjs -Destination $c -Recurse
+New-Item -ItemType Directory -Force "$c/tests/tf4" | Out-Null
+Copy-Item tests/tf4/ocr_stats_db.test.ts -Destination "$c/tests/tf4"
 Copy-Item "$d/frontend-web/package*.json","$d/frontend-web/src","$d/frontend-web/index.html","$d/frontend-web/vite.config.ts","$d/frontend-web/tsconfig*.json" -Destination $w -Recurse
 Copy-Item "$d/backend/app" -Destination "$v/tfapp" -Recurse
 Copy-Item "$d/backend/alembic/versions/tf0_profile.sql","$d/backend/alembic/versions/tf1_sources.sql","$d/backend/alembic/versions/tf2_evidence.sql","$d/backend/alembic/versions/tf2_month_close.sql","$d/backend/alembic/versions/tf3_annual.sql",tests/tf0/staging/stage.py,tests/tf0/staging/queue_stress.py,tests/tf0/staging/documents_check.py,tests/tf0/staging/ocr_check.py,tests/tf0/staging/fake_openai.py,tests/tf0/staging/evidence_check.py,tests/tf0/staging/month_check.py,tests/tf0/staging/annual_check.py,tests/tf0/staging/pilot_check.py -Destination $v

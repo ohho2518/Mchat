@@ -1,23 +1,25 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { costUsd } from '@/lib/ocr/prices'
 
-// One image + one prompt → text, through OpenAI, Claude or Gemini.
+// One image + one prompt → text, through OpenAI, Claude (Sonnet or Haiku) or Gemini.
 // Providers are tried in the order given; a provider that is not configured, fails, declines
 // or rejects the image hands over to the next one.
 
-export type Provider = 'openai' | 'claude' | 'gemini'
-export const PROVIDERS: readonly Provider[] = ['openai', 'claude', 'gemini']
+export type Provider = 'openai' | 'claude' | 'haiku' | 'gemini'
+export const PROVIDERS: readonly Provider[] = ['openai', 'claude', 'haiku', 'gemini']
 
 // Fixed models: prices in src/lib/ocr/prices.ts are kept per model.
 export const MODELS: Record<Provider, string> = {
   openai: 'gpt-4o-mini',
   claude: 'claude-sonnet-5-5',
+  haiku: 'claude-haiku-5-5',
   gemini: 'gemini-3.6-flash',
 }
 
 const KEYS: Record<Provider, string> = {
   openai: 'OPENAI_API_KEY',
   claude: 'ANTHROPIC_API_KEY',
+  haiku: 'ANTHROPIC_API_KEY',
   gemini: 'GEMINI_API_KEY',
 }
 
@@ -63,7 +65,7 @@ export class VisionError extends Error {
   }
 }
 
-/** Reads a comma list such as "claude,gemini,openai". Unknown names are skipped; empty → openai. */
+/** Reads a comma list such as "haiku,claude,openai". Unknown names are skipped; empty → openai. */
 export function providerChain(value: string | undefined): Provider[] {
   const list = (value ?? '').split(',').map((s) => s.trim().toLowerCase())
     .filter((s): s is Provider => (PROVIDERS as readonly string[]).includes(s))
@@ -127,21 +129,30 @@ const openai: Attempt = async (req, key, signal) => {
   return { text, usage, model: actual.name }
 }
 
-const claude: Attempt = async (req, key, signal) => {
-  const model = MODELS.claude
+// Sonnet 5.5 and Haiku 5.5 share one call.
+// Sonnet 5.5: thinking off (between_tools; disabled is a 400 there), and a policy decline is
+// retried on its fallback model inside the same call.
+// Haiku 5.5: adaptive thinking at effort low. Measured 2026-12-19 (TF4-COST-OCR.md 8): with
+// thinking off it picked the slip direction (own account / shop / person) right 2-3 of 6, with
+// thinking low 5 of 6. Haiku has no server-side fallback: a decline goes to the next provider.
+const anthropic = (provider: 'claude' | 'haiku'): Attempt => async (req, key, signal) => {
+  const model = MODELS[provider]
+  const sonnet = provider === 'claude'
   const client = new Anthropic({
     apiKey: key, baseURL: baseUrl('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'), maxRetries: 0,
   })
   let res
   try {
     res = await client.beta.messages.create({
-      model, max_tokens: 1024,
-      // Extraction needs no reasoning: between_tools turns thinking off on Sonnet 5.5.
-      thinking: { type: 'between_tools' },
-      // A policy decline is retried on the fallback model inside the same call.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      ...(req.schema ? { output_config: { format: { type: 'json_schema', schema: req.schema } } } : {}),
+      // Thinking tokens count toward max_tokens: leave room for them on Haiku.
+      model, max_tokens: sonnet ? 1024 : 4096,
+      ...(sonnet
+        ? { thinking: { type: 'between_tools' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }
+        : { thinking: { type: 'adaptive' } }),
+      ...(req.schema || !sonnet ? { output_config: {
+        ...(sonnet ? {} : { effort: 'low' as const }),
+        ...(req.schema ? { format: { type: 'json_schema' as const, schema: req.schema } } : {}),
+      } } : {}),
       messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: req.mime as 'image/jpeg', data: req.image } },
         { type: 'text', text: req.prompt },
@@ -192,7 +203,7 @@ const gemini: Attempt = async (req, key, signal) => {
   return { text, usage, model: actual.name }
 }
 
-const ATTEMPTS: Record<Provider, Attempt> = { openai, claude, gemini }
+const ATTEMPTS: Record<Provider, Attempt> = { openai, claude: anthropic('claude'), haiku: anthropic('haiku'), gemini }
 
 /**
  * Runs the chain. On failure the error carries the tokens billed by every attempt and the

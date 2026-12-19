@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PRICES = {
     "gpt-4o-mini": (0.15, 0.60),
     "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-haiku-5-5": (0.10, 0.50),   # up to 100K-token prompts; checked 2026-12-19
     "gemini-3.8-flash": (0.75, 3.75),   # $1.50 / $7.50 from 2027-01-01
     "gemini-3.6-flash": (0.75, 3.75),   # same schedule as 3.8
 }
@@ -179,13 +180,23 @@ SCHEMA = {
 }
 
 
-def call_claude(client, prompt, data, mime):
+def call_claude(client, prompt, data, mime, model="claude-sonnet-5-5", think=False):
     import anthropic
+    # Sonnet 5.5 turns thinking off with between_tools; Haiku 5.5 takes disabled, or, with
+    # think=True, adaptive at effort low (what production uses, src/lib/ocr/vision.ts).
+    out = {"format": {"type": "json_schema", "schema": SCHEMA}}
+    if model == "claude-sonnet-5-5":
+        thinking = {"type": "between_tools"}
+    elif think:
+        thinking = {"type": "adaptive"}
+        out["effort"] = "low"
+    else:
+        thinking = {"type": "disabled"}
     try:
         resp = client.messages.create(
-            model="claude-sonnet-5-5", max_tokens=1024,
-            thinking={"type": "between_tools"},          # extraction: no thinking
-            output_config={"format": {"type": "json_schema", "schema": SCHEMA}},
+            model=model, max_tokens=4096 if think else 1024,
+            thinking=thinking,
+            output_config=out,
             messages=[{"role": "user", "content": [
                 {"type": "image", "source": {"type": "base64", "media_type": mime,
                                              "data": base64.standard_b64encode(data).decode()}},
@@ -267,6 +278,8 @@ def main():
         "openai-1600": ("gpt-4o-mini", lambda d, m: call_openai(http, keys["OPENAI_API_KEY"], prompt, *resized(d, m, 1600), "high")),
         "openai-low": ("gpt-4o-mini", lambda d, m: call_openai(http, keys["OPENAI_API_KEY"], prompt, d, m, "low")),
         "sonnet-5.5": ("claude-sonnet-5-5", lambda d, m: call_claude(claude, prompt, d, m)),
+        "haiku-5.5": ("claude-haiku-5-5", lambda d, m: call_claude(claude, prompt, d, m, "claude-haiku-5-5")),
+        "haiku-5.5-think-low": ("claude-haiku-5-5", lambda d, m: call_claude(claude, prompt, d, m, "claude-haiku-5-5", True)),
         "gemini-3.8-flash": ("gemini-3.8-flash", lambda d, m: call_gemini(http, keys["GEMINI_API_KEY"], prompt, d, m)),
         "gemini-3.6-flash": ("gemini-3.6-flash", lambda d, m: call_gemini(http, keys["GEMINI_API_KEY"], prompt, d, m, "gemini-3.6-flash")),
     }
