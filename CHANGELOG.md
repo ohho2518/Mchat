@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-12-19 — OCR สลิป: เลือกผู้ให้บริการได้ + Claude Haiku 5.5
+
+- OCR สลิปเรียกผ่าน `src/lib/ocr/vision.ts` ตามลำดับใน env `OCR_PROVIDERS` (`openai` | `haiku` | `claude` | `gemini`) ตัวแรกล้ม/ปฏิเสธ/ไม่มี key → ตัวถัดไป · **ไม่ตั้ง = gpt-4o-mini เหมือนเดิม**
+- เตรียมรับ OpenAI ปิด gpt-4o-mini วันที่ 2027-01-14 · แนะนำ `OCR_PROVIDERS="haiku,openai"` (หลังวันนั้น `haiku`)
+- วัดกับสลิปจำลอง: Haiku 5.5 thinking low ยอด/วันที่ 6/6 ทิศทางเงิน 5/6 ($0.0008/ภาพ) · gpt-4o-mini 3/6 ($0.0057/ภาพ) · Sonnet 5.5 0/4
+- เพิ่ม dependency `@anthropic-ai/sdk`
+
+---
+
 ## 2026-07-20 — 🚀 GO-LIVE / PRODUCTION · ON SALE
 
 **MChat เปิดขายจริงแล้ว** — สลับ Stripe เป็น LIVE mode + ทดสอบชำระเงินจริงผ่านครบทุก flow
