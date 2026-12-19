@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db/prisma'
 import { PLAN_LIMITS, getThaiMonth } from '@/lib/features'
 import type { Plan } from '@/lib/features'
 import { checkRateLimit } from '@/lib/ratelimit'
+import { configured, providerChain, readImage, VisionError } from '@/lib/ocr/vision'
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const MAX_B64_LEN  = 20 * 1024 * 1024
@@ -141,9 +142,10 @@ export async function POST(req: Request) {
       }
     }
 
-    const apiKey = process.env.OPENAI_API_KEY
-    if (!apiKey) {
-      return NextResponse.json({ error: 'OCR ไม่พร้อมใช้งาน (ไม่มี OPENAI_API_KEY)' }, { status: 503 })
+    // Provider order from OCR_PROVIDERS (e.g. "claude,gemini,openai"); default openai.
+    const providers = providerChain(process.env.OCR_PROVIDERS)
+    if (!configured(providers).length) {
+      return NextResponse.json({ error: 'OCR ไม่พร้อมใช้งาน (ยังไม่ได้ตั้งคีย์ผู้ให้บริการ)' }, { status: 503 })
     }
 
     const body = await req.json()
@@ -184,45 +186,19 @@ export async function POST(req: Request) {
     }
     const prompt = buildPrompt(accountNames, merchants)
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      signal: AbortSignal.timeout(20_000),
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        max_tokens: 200,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              {
-                type: 'image_url',
-                image_url: { url: `data:${mimeType};base64,${imageBase64}`, detail: 'auto' },
-              },
-            ],
-          },
-        ],
-      }),
-    })
-
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}))
-      const errType = (err as any)?.error?.type ?? ''
-      const isImageError = response.status === 400 ||
-        errType.includes('invalid') || errType.includes('image')
-      if (isImageError) {
+    let raw: string
+    try {
+      const read = await readImage({
+        providers, prompt, image: imageBase64, mime: mimeType, detail: 'auto', maxTokens: 200, timeoutMs: 20_000,
+      })
+      raw = read.text.trim()
+    } catch (e) {
+      if (e instanceof VisionError && e.kind === 'unreadable') {
         return NextResponse.json({ error: 'อ่านรูปไม่ได้ — ลองถ่ายรูปใหม่ให้ชัดขึ้น' }, { status: 422 })
       }
-      console.error('[OCR] OpenAI error:', err)
+      console.error('[OCR] provider error:', e instanceof VisionError ? `${e.kind} ${e.model ?? ''}` : e)
       return NextResponse.json({ error: 'OCR ล้มเหลว กรุณาลองใหม่' }, { status: 500 })
     }
-
-    const data = await response.json()
-    const raw  = (data.choices?.[0]?.message?.content ?? '').trim()
 
     let text: string
     let holderName: string | null = null
