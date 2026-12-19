@@ -237,6 +237,8 @@ Stripe account ใช้ร่วมกับ d_PDFx (`dPRO ai INNOTECH`) — ke
 ---
 
 ## In Progress
+- 2026-12-19 **[PR #3](https://github.com/ohho2518/Mchat/pull/3) `ocr/haiku-provider` → `main`** แยกเฉพาะ OCR สลิป (vision.ts + prices.ts + route) ออกจาก PR #2 เพื่อให้ทันวันปิด gpt-4o-mini 2027-01-14 · ไม่ตั้ง `OCR_PROVIDERS` = พฤติกรรมเดิม · ไม่มี migration · test 16/16 · build ผ่าน · หลัง merge เจ้าของตั้ง `ANTHROPIC_API_KEY` + `OCR_PROVIDERS="haiku,openai"` ใน Vercel · เมื่อ merge main เข้า PR #2 อาจต้องรวม CLAUDE.md/.env.example/CHANGELOG.md
+
 - 2026-12-18 **ส่ง branch tf/taxflow-tf1-tf4 เป็น [draft PR #2](https://github.com/ohho2518/Mchat/pull/2) ไป `main`** (13 commits, head `c9153c1`, ไม่มี conflict, ยังไม่มีรีวิวบน GitHub) · ⚠️ Vercel deploy production จาก `main` อัตโนมัติ ต้องสำรองฐาน + รัน migration 11 ตัว + ตั้ง flag ปิดก่อน merge ตาม [TF4-GO Checklist](docs/plan/TF4-GO-Checklist.md) · Preview ของ PR อาจต่อฐาน production ที่ยังไม่ migrate ห้ามใช้ทดสอบกับข้อมูลจริง · ยังไม่ merge/deploy/รัน migration บนฐานจริง
 
 - 2026-12-18 **เกณฑ์ปิดรีวิว Codex ของ branch tf/taxflow-tf1-tf4** (เจ้าของเห็นชอบ) — รอบ 7 (`d12388a..52853ac`) เป็นรอบสุดท้าย · ต้องแก้ก่อน merge เฉพาะ P1 และ P2 ที่กระทบเงิน เครดิต/โควต้า สิทธิ์เข้าถึง หรือความถูกต้องของข้อมูลผู้ใช้ (รายการ ภาษี เอกสาร) · ข้อพบอื่น (รายงานหน้า admin, กรณีขอบที่ยังไม่เกิดกับข้อมูลจริง, P3) บันทึกใน TODO `TF4-PILOT-FOLLOWUP` แก้ช่วง pilot ไม่เปิดรอบรีวิวใหม่ · หยุดเพิ่มความสามารถรายงานต้นทุน OCR จนกว่าจะมีข้อมูล pilot จริง · ผ่านเกณฑ์แล้วไปต่อ TF3-REVIEW → TF4-GO (เจ้าของสั่ง)
