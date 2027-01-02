@@ -7,7 +7,10 @@
     "build": "prisma generate && next build --webpack",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
     "test:parser": "tsx tests/parser/parseTransactionText.test.ts",
+    "test:ocr": "tsx tests/ocr/vision.test.ts",
+    "test:stage1": "node tests/stage1/run.mjs",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:debug": "playwright test --debug"
@@ -17,7 +20,6 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",
-    "@auth/prisma-adapter": "^2.11.2",
     "@hookform/resolvers": "^5.4.0",
     "@prisma/client": "^6.19.3",
     "@types/papaparse": "^5.5.2",
@@ -25,10 +27,10 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "lucide-react": "^1.17.0",
-    "next": "16.2.6",
-    "next-auth": "^4.24.14",
+    "next": "16.5.3",
+    "next-auth": "^4.24.15",
     "omise": "^1.1.0",
-    "papaparse": "^5.5.3",
+    "papaparse": "^5.7.2",
     "prisma": "^6.19.3",
     "qrcode.react": "^4.2.0",
     "react": "19.2.4",
@@ -37,8 +39,8 @@
     "recharts": "^3.8.1",
     "stripe": "^22.3.2",
     "tailwind-merge": "^3.6.0",
-    "xlsx": "^0.18.5",
-    "zod": "^4.4.3"
+    "write-excel-file": "^4.1.24",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
@@ -47,7 +49,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.6",
+    "eslint-config-next": "16.5.3",
+    "fflate": "^0.8.4",
     "tailwindcss": "^4",
     "tsx": "^4.22.3",
     "typescript": "^5"

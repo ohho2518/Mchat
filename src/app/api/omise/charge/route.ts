@@ -4,12 +4,13 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
 import { createPromptPayCharge, createCardCharge, OMISE_ENABLED } from '@/lib/omise'
 import { createCommissionAfterPayment } from '@/lib/commission'
+import { fulfillPayment } from '@/lib/fulfillment'
+import { computePlanAmount, VALID_PLAN_MONTHS } from '@/lib/features'
 import { z } from 'zod'
 
 const schema = z.object({
   plan:    z.enum(['pro', 'max']),
   months:  z.number().int().min(1).max(12),
-  amount:  z.number().positive(),
   method:  z.enum(['promptpay', 'card']),
   token:   z.string().optional(),
   refCode: z.string().max(20).optional(),
@@ -26,7 +27,9 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(await req.json())
   if (!parsed.success) return NextResponse.json({ error: 'Invalid input' }, { status: 400 })
 
-  const { plan, months, amount, method, token, refCode } = parsed.data
+  const { plan, months, method, token, refCode } = parsed.data
+  if (!VALID_PLAN_MONTHS.includes(months)) return NextResponse.json({ error: 'Invalid plan period' }, { status: 400 })
+  const amount = computePlanAmount(plan, months)   // ราคาคิดที่เซิร์ฟเวอร์ ไม่รับจาก client
   const amountSatang = Math.round(amount * 100)
   const metadata = { userId: session.user.id, plan, months: String(months) }
 
@@ -69,20 +72,9 @@ export async function POST(req: Request) {
 
     // Card approved immediately — activate plan right now
     if (immediate) {
-      const expiresAt = new Date()
-      expiresAt.setMonth(expiresAt.getMonth() + months)
-      await prisma.$transaction([
-        prisma.payment.update({
-          where: { id: payment.id },
-          data: { status: 'paid', paidAt: new Date() },
-        }),
-        prisma.user.update({
-          where: { id: session.user.id },
-          data: { plan, planExpiresAt: expiresAt },
-        }),
-      ])
+      await prisma.$transaction((tx) => fulfillPayment(tx, payment.id, { from: 'unpaid' }))
 
-      createCommissionAfterPayment(
+      await createCommissionAfterPayment(
         { id: payment.id, userId: session.user.id, plan, months },
         refCode,
       ).catch((err) => console.error('Commission error:', err))

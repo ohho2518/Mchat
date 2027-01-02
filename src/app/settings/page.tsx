@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect, Suspense } from 'react'
-import { useSession, signOut } from 'next-auth/react'
+import { useSession, signIn, signOut } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -64,7 +64,7 @@ export default function SettingsPage() {
   const [editPass, setEditPass] = useState(false)
   const [nameSuccess, setNameSuccess] = useState(false)
   const [passSuccess, setPassSuccess] = useState(false)
-  const [installPrompt, setInstallPrompt] = useState<any>(null)
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [isInstalled, setIsInstalled] = useState(false)
   const [quota, setQuota] = useState<{
     plan: Plan; ocrCount: number; ocrLimit: number | null; month: string; ocrCredits: number; emailVerified: boolean
@@ -77,7 +77,7 @@ export default function SettingsPage() {
   const [subLoading, setSubLoading] = useState(false)
 
   useEffect(() => {
-    const handler = (e: any) => { e.preventDefault(); setInstallPrompt(e) }
+    const handler = (e: BeforeInstallPromptEvent) => { e.preventDefault(); setInstallPrompt(e) }
     window.addEventListener('beforeinstallprompt', handler)
     window.addEventListener('appinstalled', () => setIsInstalled(true))
     if (window.matchMedia('(display-mode: standalone)').matches) setIsInstalled(true)
@@ -184,6 +184,8 @@ export default function SettingsPage() {
       passForm.setError('currentPassword', { message: err.error ?? 'เกิดข้อผิดพลาด' })
       return
     }
+    // รหัสผ่านใหม่ทำให้ session เดิมทุกเครื่องหมดอายุ → ขอ session ใหม่ให้เครื่องนี้
+    await signIn('credentials', { email: session?.user?.email, password: data.newPassword, redirect: false })
     passForm.reset()
     setEditPass(false)
     setPassSuccess(true)

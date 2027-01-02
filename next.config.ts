@@ -35,10 +35,13 @@ const securityHeaders = [
   { key: 'Content-Security-Policy',  value: csp },
 ]
 
+// Next โหลดไฟล์นี้หลายครั้งตอน build ต้องได้เวลาเดียวกัน ไม่งั้นหน้าเว็บกับเซิร์ฟเวอร์แสดงเวลาไม่ตรงกัน
+const buildTime = (process.env.MCHAT_BUILD_TIME ??= new Date().toISOString())
+
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_APP_VERSION: pkg.version,
-    NEXT_PUBLIC_BUILD_TIME:  new Date().toISOString(),
+    NEXT_PUBLIC_BUILD_TIME:  buildTime,
   },
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }]

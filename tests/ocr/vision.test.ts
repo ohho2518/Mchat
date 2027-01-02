@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { readImage, providerChain, VisionError } from '../../src/lib/ocr/vision'
 import { costUsd, priceKey } from '../../src/lib/ocr/prices'
 
-type Mode = 'ok' | 'fail' | 'refusal' | 'bad-image' | 'bad-key' | 'hang'
+type Mode = 'ok' | 'fail' | 'busy-once' | 'refusal' | 'bad-image' | 'bad-key' | 'hang'
 const mode: Record<string, Mode> = {}
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const seen: { provider: string; headers: http.IncomingHttpHeaders; body: any }[] = []
@@ -28,6 +28,10 @@ const server = http.createServer((req, res) => {
       : path.startsWith('/v1/messages') ? (body.model === 'claude-haiku-5-5' ? 'haiku' : 'claude') : 'gemini'
     seen.push({ provider, headers: req.headers, body })
     const m = mode[provider] ?? 'ok'
+    if (m === 'busy-once') {
+      mode[provider] = 'ok'
+      return send(res, 529, { type: 'error', error: { type: 'overloaded_error', message: 'x' } })
+    }
     if (m === 'fail') return send(res, 500, { error: { type: 'server_error', message: 'x' } })
     if (m === 'bad-key') return send(res, 401, { error: { type: 'authentication_error', message: 'SECRET-DETAIL' } })
     if (m === 'hang') return
@@ -72,8 +76,11 @@ const set = (o: Record<string, Mode> = {}) => {
   logs.length = 0
 }
 // Same request the slip route sends (src/app/api/parser/ocr/route.ts).
-const slip = (providers: string, timeoutMs = 5000) => readImage({
-  providers: providerChain(providers), prompt: 'p', image: 'aGk=', mime: 'image/jpeg',
+// Fixed day before gpt-4o-mini retires, so the hand-over checks keep working afterwards.
+const BEFORE = new Date('2027-01-13T23:59:59Z')
+const AFTER = new Date('2027-01-14T00:00:00Z')
+const slip = (providers: string, timeoutMs = 5000, now = BEFORE) => readImage({
+  providers: providerChain(providers, now), prompt: 'p', image: 'aGk=', mime: 'image/jpeg',
   detail: 'auto', maxTokens: 200, timeoutMs,
 })
 async function error(p: Promise<unknown>): Promise<VisionError | null> {
@@ -88,13 +95,17 @@ async function main() {
     OPENAI_API_KEY: 'sk-fixture', ANTHROPIC_API_KEY: 'sk-ant-fixture', GEMINI_API_KEY: 'g-fixture',
   })
 
-  check('chain: unset → openai (behaviour unchanged until OCR_PROVIDERS is set)', providerChain(undefined).join() === 'openai')
+  check('chain: unset → haiku, openai', providerChain(undefined, BEFORE).join() === 'haiku,openai')
   check('chain: order kept, unknown + duplicate dropped',
-    providerChain(' Haiku, foo ,openai,haiku').join() === 'haiku,openai')
+    providerChain(' Haiku, foo ,openai,haiku', BEFORE).join() === 'haiku,openai')
 
-  // Default: the same gpt-4o-mini request the route made before.
+  check('chain from 2027-01-14: openai dropped, never empty',
+    [undefined, '', 'haiku,openai', 'openai', 'foo'].every((v) => providerChain(v, AFTER).join() === 'haiku') &&
+    providerChain('openai,claude', AFTER).join() === 'claude')
+
+  // OpenAI request.
   set()
-  let r = await slip('')
+  let r = await slip('openai')
   const o = seen[0].body
   check('openai: gpt-4o-mini, detail auto, max 200, free text',
     o.model === 'gpt-4o-mini' && o.max_tokens === 200 && !o.response_format &&
@@ -138,6 +149,24 @@ async function main() {
     const t = await error(slip(p, 1200))
     check(`log: ${p} timeout named`, t?.kind === 'provider' && logs[0]?.endsWith('reason=timeout'), logs.join('|'))
   }
+
+  // From 2027-01-14 haiku is alone: one more try when it is busy or down, none when retrying cannot help.
+  const late = () => slip('haiku,openai', 5000, AFTER)
+  set({ haiku: 'busy-once' })
+  r = await late()
+  check('alone: 529 once → second try answers, openai never called',
+    r.text === ANSWER && seen.map((s) => s.provider).join() === 'haiku,haiku', seen.map((s) => s.provider).join())
+  set({ haiku: 'fail' })
+  let alone = await error(late())
+  check('alone: still down → stops after the second try', alone?.reason === 'http-500' && seen.length === 2)
+  for (const m of ['refusal', 'bad-key', 'bad-image'] as const) {
+    set({ haiku: m })
+    alone = await error(late())
+    check(`alone: ${m} → not tried again`, alone !== null && seen.length === 1, String(seen.length))
+  }
+  set({ haiku: 'refusal' })
+  alone = await error(late())
+  check('alone: refusal billed once', alone?.usage.costMicros === 325, JSON.stringify(alone?.usage))
 
   // Sonnet 5.5 keeps thinking off and the server-side fallback.
   set()

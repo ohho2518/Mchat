@@ -382,7 +382,7 @@ function PaymentModal({ plan, promptpayPhone, omisePublicKey, stripeEnabled, pho
                 {!omiseQrUrl ? (
                   <div className="flex flex-col items-center py-4 space-y-3">
                     <QrCode className="h-12 w-12 text-gray-300" />
-                    <p className="text-sm text-gray-500 text-center">กด "สร้าง QR" เพื่อรับ QR PromptPay<br/>ระบบจะยืนยันการชำระอัตโนมัติ</p>
+                    <p className="text-sm text-gray-500 text-center">กด &quot;สร้าง QR&quot; เพื่อรับ QR PromptPay<br/>ระบบจะยืนยันการชำระอัตโนมัติ</p>
                     <button
                       onClick={createOmisePromptPay}
                       disabled={loading}
@@ -476,7 +476,7 @@ function PaymentModal({ plan, promptpayPhone, omisePublicKey, stripeEnabled, pho
                   <p className="font-medium">วิธีชำระเงิน</p>
                   <p>1. สแกน QR ด้วยแอปธนาคาร หรือ PromptPay</p>
                   <p>2. ตรวจสอบจำนวนเงิน ฿{amount.toLocaleString()}</p>
-                  <p>3. กด "แจ้งชำระเงินแล้ว" หลังโอนสำเร็จ</p>
+                  <p>3. กด &quot;แจ้งชำระเงินแล้ว&quot; หลังโอนสำเร็จ</p>
                   <p className="text-amber-600">⏳ Admin จะอัปเดต plan ภายใน 24 ชั่วโมง</p>
                 </div>
 
@@ -626,7 +626,7 @@ function CreditModal({ pack, promptpayPhone, stripeEnabled, onClose, onSuccess }
             <div className="text-xs text-gray-500 space-y-1">
               <p>1. สแกน QR หรือโอนผ่าน PromptPay</p>
               <p>2. ตรวจสอบจำนวน ฿{pack.price}</p>
-              <p>3. กด "แจ้งชำระเงินแล้ว"</p>
+              <p>3. กด &quot;แจ้งชำระเงินแล้ว&quot;</p>
               <p className="text-amber-600">⏳ Admin จะเติมเครดิตภายใน 24 ชั่วโมง</p>
             </div>
             {error && <p className="text-xs text-red-600 text-center">{error}</p>}

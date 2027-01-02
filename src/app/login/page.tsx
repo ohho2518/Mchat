@@ -59,6 +59,8 @@ function LoginForm() {
       if (result?.ok) {
         router.push('/chat')
         router.refresh()
+      } else if (result?.error === 'TOO_MANY_ATTEMPTS') {
+        throw new Error('ลองเข้าสู่ระบบหลายครั้งเกินไป กรุณารอ 15 นาทีแล้วลองใหม่')
       } else {
         throw new Error('อีเมลหรือรหัสผ่านไม่ถูกต้อง')
       }

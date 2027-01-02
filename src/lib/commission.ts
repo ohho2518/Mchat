@@ -1,4 +1,6 @@
+import type { Commission, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
+import { lockUser } from '@/lib/db/lockUser'
 
 export const COMMISSION_TABLE: Record<string, number> = {
   pro_monthly:       20,
@@ -28,24 +30,37 @@ interface PaymentInfo {
   months: number
 }
 
+// สร้างค่าคอมของ payment หนึ่งรายการ — เรียกซ้ำได้ ไม่สร้างเพิ่ม · throw เมื่อล้ม ให้ผู้เรียกลองใหม่
 export async function createCommissionAfterPayment(
   payment: PaymentInfo,
   refCode?: string | null,
 ): Promise<void> {
-  // Prevent double-processing same payment
-  const already = await prisma.commission.findFirst({ where: { paymentId: payment.id } })
-  if (already) return
+  const commission = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, payment.userId)
+    return createCommission(tx, payment, refCode)
+  })
+  if (commission) await flagCommissionRisk(commission)
+}
+
+// ต้องล็อก User ของผู้จ่ายก่อนเรียก (lockUser) เพราะ paymentId ไม่ได้ unique ในฐานข้อมูล
+export async function createCommission(
+  tx: Prisma.TransactionClient,
+  payment: PaymentInfo,
+  refCode?: string | null,
+): Promise<Commission | null> {
+  const already = await tx.commission.findFirst({ where: { paymentId: payment.id } })
+  if (already) return null
 
   // Find existing referral or create one from refCode provided at checkout
-  let referral = await prisma.referral.findUnique({ where: { referredUserId: payment.userId } })
+  let referral = await tx.referral.findUnique({ where: { referredUserId: payment.userId } })
 
   if (!referral && refCode) {
-    const code = await prisma.referralCode.findFirst({
+    const code = await tx.referralCode.findFirst({
       where: { code: refCode.toUpperCase(), status: 'active' },
     })
     // Guard: valid code, not self-referral
     if (code && code.userId !== payment.userId) {
-      referral = await prisma.referral.create({
+      referral = await tx.referral.create({
         data: {
           referrerUserId: code.userId,
           referredUserId: payment.userId,
@@ -57,36 +72,36 @@ export async function createCommissionAfterPayment(
     }
   }
 
-  if (!referral) return
-  if (referral.referrerUserId === payment.userId) return // no self-referral
+  if (!referral) return null
+  if (referral.referrerUserId === payment.userId) return null // no self-referral
 
   const planCode = getPlanCode(payment.plan, payment.months)
   const amount   = getCommissionAmount(payment.plan, payment.months)
-  if (amount <= 0) return
+  if (amount <= 0) return null
 
   const holdUntil = new Date()
   holdUntil.setDate(holdUntil.getDate() + 14)
 
-  const [commission] = await prisma.$transaction([
-    prisma.commission.create({
-      data: {
-        referrerUserId: referral.referrerUserId,
-        referredUserId: payment.userId,
-        referralId:     referral.id,
-        paymentId:      payment.id,
-        planCode,
-        amount,
-        status:         'pending',
-        holdUntil,
-      },
-    }),
-    ...(referral.status !== 'paid'
-      ? [prisma.referral.update({ where: { id: referral.id }, data: { status: 'paid', paidAt: new Date() } })]
-      : []),
-  ])
+  if (referral.status !== 'paid') {
+    await tx.referral.update({ where: { id: referral.id }, data: { status: 'paid', paidAt: new Date() } })
+  }
+  return tx.commission.create({
+    data: {
+      referrerUserId: referral.referrerUserId,
+      referredUserId: payment.userId,
+      referralId:     referral.id,
+      paymentId:      payment.id,
+      planCode,
+      amount,
+      status:         'pending',
+      holdUntil,
+    },
+  })
+}
 
-  // S13: Async risk check (fire-and-forget, never blocks payment flow)
-  checkCommissionRisk(commission.id, referral.referrerUserId, payment.userId).catch(
+// S13: ตรวจความเสี่ยงหลัง commit — ล้มแล้วไม่กระทบการชำระเงิน
+export async function flagCommissionRisk(c: Commission): Promise<void> {
+  await checkCommissionRisk(c.id, c.referrerUserId, c.referredUserId).catch(
     (err) => console.error('[commission] Risk check error:', err),
   )
 }

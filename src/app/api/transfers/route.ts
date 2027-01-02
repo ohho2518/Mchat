@@ -3,6 +3,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
 import { CreateTransferSchema } from '@/lib/validators/transfer'
+import { PLAN_LIMITS } from '@/lib/features'
+import type { Plan } from '@/lib/features'
 import { format } from 'date-fns'
 
 export async function GET() {
@@ -35,6 +37,10 @@ export async function POST(req: Request) {
     const session = await getServerSession(authOptions)
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    if (!PLAN_LIMITS[(session.user.plan ?? 'free') as Plan].transfers) {
+      return NextResponse.json({ error: 'ฟีเจอร์นี้ใช้ได้ในแผน Pro และ Max', code: 'PLAN_REQUIRED' }, { status: 403 })
     }
 
     const body   = await req.json()

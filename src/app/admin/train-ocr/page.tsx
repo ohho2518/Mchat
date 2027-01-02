@@ -177,10 +177,6 @@ export default function AdminTrainOcrPage() {
   const [parseLoading,  setParseLoading]  = useState(false)
 
   // ── Load initial data ────────────────────────────────────────────────────────
-  useEffect(() => {
-    loadReview('pending', 1)
-  }, [])
-
   const loadMerchants = async (q: string, p: number) => {
     setMerchantLoading(true)
     try {
@@ -213,7 +209,7 @@ export default function AdminTrainOcrPage() {
       if (res.status === 403) { setAuthErr('ไม่มีสิทธิ์เข้าถึงหน้านี้'); return }
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
-        setReviewError(`โหลดไม่สำเร็จ HTTP ${res.status}: ${(err as any).error ?? ''}`)
+        setReviewError(`โหลดไม่สำเร็จ HTTP ${res.status}: ${(err as { error?: string }).error ?? ''}`)
         return
       }
       const data = await res.json()
@@ -228,6 +224,10 @@ export default function AdminTrainOcrPage() {
       setReviewLoading(false)
     }
   }
+
+  useEffect(() => {
+    loadReview('pending', 1)
+  }, [])
 
   // ── OCR upload ───────────────────────────────────────────────────────────────
   const runParser = async (text: string) => {
@@ -584,7 +584,7 @@ export default function AdminTrainOcrPage() {
                 {reviewStatus === 'pending' && (
                   <p className="text-xs text-gray-400">
                     ข้อมูลจะปรากฏเมื่อผู้ใช้เปิด consent ใน Settings แล้วแก้ไขผล OCR
-                    หรืออัปโหลดรูปจากแท็บ "ทดสอบ OCR" แล้วบันทึก
+                    หรืออัปโหลดรูปจากแท็บ &quot;ทดสอบ OCR&quot; แล้วบันทึก
                   </p>
                 )}
               </div>

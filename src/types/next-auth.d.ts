@@ -14,6 +14,7 @@ declare module 'next-auth' {
   interface User {
     id: string
     plan: Plan
+    pwd?: string   // ลายนิ้วมือรหัสผ่าน (ดู lib/auth.ts)
   }
 }
 
@@ -21,6 +22,7 @@ declare module 'next-auth/jwt' {
   interface JWT {
     userId?: string
     plan?: Plan
+    pwd?: string
     planSyncedAt?: number   // epoch ms ครั้งล่าสุดที่ refresh plan จาก DB (throttle)
   }
 }

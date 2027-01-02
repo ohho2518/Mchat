@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
 import { retrieveEvent, OMISE_ENABLED } from '@/lib/omise'
 import { createCommissionAfterPayment } from '@/lib/commission'
+import { fulfillPayment } from '@/lib/fulfillment'
 
 function verifySignature(rawBody: string, signature: string, secret: string): boolean {
   try {
@@ -59,31 +60,20 @@ export async function POST(req: Request) {
       where: { omiseChargeId: charge.id },
     })
 
-    // Not found, already processed, or credit purchase (Omise only handles plan upgrades)
-    if (!payment || payment.status === 'paid' || !payment.plan) {
+    // Not found, or credit purchase (Omise only handles plan upgrades)
+    if (!payment || !payment.plan) {
       return NextResponse.json({ ok: true })
     }
 
-    const expiresAt = new Date()
-    expiresAt.setMonth(expiresAt.getMonth() + payment.months)
+    await prisma.$transaction((tx) => fulfillPayment(tx, payment.id, { from: 'unpaid' }))
 
-    await prisma.$transaction([
-      prisma.payment.update({
-        where: { id: payment.id },
-        data: { status: 'paid', paidAt: new Date() },
-      }),
-      prisma.user.update({
-        where: { id: payment.userId },
-        data: { plan: payment.plan, planExpiresAt: expiresAt },
-      }),
-    ])
-
-    createCommissionAfterPayment({
+    // event ซ้ำมาถึงตรงนี้ได้ เพื่อสร้างค่าคอมที่ล้มไปในครั้งก่อน
+    await createCommissionAfterPayment({
       id:     payment.id,
       userId: payment.userId,
       plan:   payment.plan,
       months: payment.months,
-    }).catch((err) => console.error('Commission error:', err))
+    })
 
     return NextResponse.json({ ok: true })
 

@@ -25,7 +25,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Payment | Stripe Checkout (บัตร + PromptPay, THB) — ช่องทางหลัก · Omise + manual PromptPay — สำรอง |
 | Database | Supabase PostgreSQL + Prisma ORM v6 |
 | Voice | Web Speech API built-in (lang=th-TH) |
-| OCR | `src/lib/ocr/vision.ts` เลือกผู้ให้บริการตามลำดับใน `OCR_PROVIDERS`: `openai` = `gpt-4o-mini` (ค่าเริ่มต้น, ปิด 2027-01-14) · `haiku` = `claude-haiku-5-5` thinking adaptive/effort low (แนะนำ) · `claude` = `claude-sonnet-5-5` · `gemini` = `gemini-3.6-flash` · ราคาใน `src/lib/ocr/prices.ts` |
+| OCR | `src/lib/ocr/vision.ts` เลือกผู้ให้บริการตามลำดับใน `OCR_PROVIDERS`: `openai` = `gpt-4o-mini` (โค้ดเลิกเรียกเองตั้งแต่ 2027-01-14) · ไม่ตั้งค่า = `haiku` แล้ว `openai` · เหลือตัวเดียวจะลองซ้ำ 1 ครั้งเมื่อผู้ให้บริการขัดข้อง · `haiku` = `claude-haiku-5-5` thinking adaptive/effort low (แนะนำ) · `claude` = `claude-sonnet-5-5` · `gemini` = `gemini-3.6-flash` · ราคาใน `src/lib/ocr/prices.ts` |
 | Export | xlsx + papaparse |
 | PWA | public/manifest.json + public/sw.js + src/app/PwaRegister.tsx |
 | Package manager | npm |
@@ -186,8 +186,12 @@ npm run test:e2e           # headless
 npm run test:e2e:ui        # Playwright UI mode
 npm run test:e2e:debug     # debug mode with browser
 
-# Lint
+# เงิน สิทธิ์ และความปลอดภัย: handler จริงกับ PostgreSQL ชั่วคราว (ไม่แตะฐานอื่น)
+npm run test:stage1        # มี PostgreSQL แล้ว: PG_BIN=<โฟลเดอร์ bin>
+
+# Lint / type
 npm run lint
+npm run typecheck
 ```
 
 ### E2E test setup
@@ -208,9 +212,9 @@ DATABASE_URL="postgresql://..."       # Supabase pooler URL — ใช้สำ�
 DIRECT_URL="postgresql://..."         # Supabase direct URL — ใช้สำหรับ prisma migrate เท่านั้น
 NEXTAUTH_SECRET="..."                 # generate: openssl rand -base64 32
 NEXTAUTH_URL="http://localhost:3000"  # production: https://mchat-git-main-vinit-deekhanu-s-projects.vercel.app
-OPENAI_API_KEY="sk-..."               # OCR ผู้ให้บริการค่าเริ่มต้น (gpt-4o-mini)
+OPENAI_API_KEY="sk-..."               # OCR ตัวสำรอง gpt-4o-mini ใช้ได้ถึง 2027-01-13
 ANTHROPIC_API_KEY="sk-ant-..."        # OCR ผ่าน Claude Haiku/Sonnet (ถ้าอยู่ใน OCR_PROVIDERS)
-OCR_PROVIDERS="haiku,openai"          # ลำดับผู้ให้บริการ OCR สลิป (openai|haiku|claude|gemini) — ตัวแรกล้ม/ปฏิเสธ/ไม่มี key → ตัวถัดไป · ว่าง = openai
+OCR_PROVIDERS="haiku,openai"          # ลำดับผู้ให้บริการ OCR สลิป (openai|haiku|claude|gemini) — ตัวแรกล้ม/ปฏิเสธ/ไม่มี key → ตัวถัดไป · ว่าง = haiku,openai
 
 # Payment — Stripe เป็นช่องทางหลัก (ถ้าไม่ตั้ง /pricing จะ fallback manual PromptPay)
 STRIPE_SECRET_KEY="sk_test_..."       # สร้าง Checkout Session + verify webhook
@@ -292,6 +296,12 @@ User กดปุ่มกล้อง → เลือกรูป/ถ่าย
 ---
 
 ## Coding Rules
+
+### เงินและสิทธิ์
+- ให้สิทธิ์จากการจ่ายเงินผ่าน `fulfillPayment()` (`src/lib/fulfillment.ts`) เท่านั้น · วันหมดอายุคิดใน `src/lib/entitlement.ts`
+- อ่านยอดแล้วเขียน ต้องอยู่ใน `$transaction` ที่เรียก `lockUser()` เป็นคำสั่งแรก หรือใช้ `updateMany` แบบมีเงื่อนไขแล้วตรวจ `count`
+- ยอดค่าแนะนำอ่านจาก `getReferralBalance()` · โควต้า OCR สลิปใช้ `reserveOcr()`/`refundOcr()` · event ของ Stripe อยู่ใน `src/lib/stripeEvents.ts` และต้องเรียกซ้ำได้
+- แก้ส่วนเหล่านี้ ต้องเพิ่มกรณีคำขอซ้ำและพร้อมกันใน `tests/stage1/money.test.ts`
 
 ### API Routes
 - ทุก async route: `try/catch` + return `{ error: string }` JSON

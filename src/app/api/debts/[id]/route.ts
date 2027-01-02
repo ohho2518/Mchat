@@ -3,6 +3,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
 import { UpdateDebtSchema } from '@/lib/validators/debt'
+import { PLAN_LIMITS } from '@/lib/features'
+import type { Plan } from '@/lib/features'
 
 async function getOwned(id: string, userId: string) {
   return prisma.debt.findFirst({ where: { id, userId, status: { not: 'cancelled' } } })
@@ -13,6 +15,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const session = await getServerSession(authOptions)
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    if (!PLAN_LIMITS[(session.user.plan ?? 'free') as Plan].debts) {
+      return NextResponse.json({ error: 'ฟีเจอร์นี้ใช้ได้ในแผน Pro และ Max', code: 'PLAN_REQUIRED' }, { status: 403 })
     }
 
     const { id } = await params

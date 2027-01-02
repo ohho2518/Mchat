@@ -241,6 +241,14 @@ function UserPlanEditor({ user, onUpdated }: { user: AdminUser; onUpdated: (u: A
   )
 }
 
+interface ReferralTerms {
+  commissions: { plan: string; code: string; amount: number }[]
+  holdDays:    number
+  minPayout:   number
+  payoutDay:   number
+  extraNote?:  string
+}
+
 export default function AdminPage() {
   const [data,    setData]    = useState<Analytics | null>(null)
   const [loading, setLoading] = useState(true)
@@ -252,7 +260,7 @@ export default function AdminPage() {
   const [commissions,     setCommissions]     = useState<AdminCommission[]>([])
   const [payoutRequests,  setPayoutRequests]  = useState<AdminPayout[]>([])
   const [actioningId,     setActioningId]     = useState<string | null>(null)
-  const [terms,           setTerms]           = useState<any>(null)
+  const [terms,           setTerms]           = useState<ReferralTerms | null>(null)
   const [termsLoading,    setTermsLoading]    = useState(false)
   const [termsSaved,      setTermsSaved]      = useState(false)
 
@@ -625,7 +633,7 @@ export default function AdminPage() {
             <div>
               <p className="text-xs font-medium text-gray-500 mb-2">อัตราค่าแนะนำ (฿)</p>
               <div className="space-y-2">
-                {(terms.commissions as any[]).map((c: any, i: number) => (
+                {terms.commissions.map((c, i) => (
                   <div key={c.code} className="flex items-center gap-2">
                     <span className="text-xs text-gray-600 w-32 shrink-0">{c.plan}</span>
                     <input

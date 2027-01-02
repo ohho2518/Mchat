@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
 import { hashPassword, verifyPassword } from '@/lib/utils/password'
+import { checkRateLimit } from '@/lib/ratelimit'
 
 const UpdateProfileSchema = z.object({
   name: z.string().min(1).max(50).optional(),
@@ -33,6 +34,9 @@ export async function PATCH(req: Request) {
     if (name) updates.name = name
 
     if (newPassword) {
+      if (!await checkRateLimit(`password:${session.user.id}`, 10, 15 * 60_000)) {
+        return NextResponse.json({ error: 'ลองหลายครั้งเกินไป กรุณารอ 15 นาที' }, { status: 429 })
+      }
       const user = await prisma.user.findUnique({ where: { id: session.user.id } })
       if (!user?.passwordHash) {
         return NextResponse.json({ error: 'ไม่พบข้อมูลผู้ใช้' }, { status: 404 })

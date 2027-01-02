@@ -40,13 +40,15 @@ export async function PATCH(
       )
     }
 
-    const updated = await prisma.commission.update({
-      where: { id },
+    const claim = await prisma.commission.updateMany({
+      where: { id, status: 'pending' },
       data: {
         status:     action === 'approve' ? 'approved' : 'canceled',
         approvedAt: action === 'approve' ? new Date() : null,
       },
     })
+    if (claim.count === 0) return NextResponse.json({ error: 'สถานะไม่ถูกต้อง' }, { status: 409 })
+    const updated = await prisma.commission.findUnique({ where: { id } })
 
     logAudit({
       actorId:    session.user.id,

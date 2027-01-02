@@ -3,10 +3,12 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
 import { UpdateTransactionSchema } from '@/lib/validators/transaction'
+import { refsAllowed } from '@/lib/ownedRefs'
 
 async function getOwned(id: string, userId: string) {
   return prisma.transaction.findFirst({
     where: { id, userId, status: { not: 'deleted' } },
+    include: { transfer: { select: { id: true } } },
   })
 }
 
@@ -31,13 +33,32 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     const { transactionDate, ...rest } = parsed.data
 
-    const updated = await prisma.transaction.update({
-      where: { id },
-      data: {
-        ...rest,
-        ...(transactionDate && { transactionDate: new Date(transactionDate) }),
-      },
-      include: { category: true },
+    if (!await refsAllowed(session.user.id, rest, existing)) {
+      return NextResponse.json({ error: 'หมวดหมู่หรือบัญชีไม่ถูกต้อง' }, { status: 400 })
+    }
+    if (existing.transfer && rest.type && rest.type !== 'transfer') {
+      return NextResponse.json({ error: 'รายการโอนเปลี่ยนประเภทไม่ได้ กรุณาลบแล้วบันทึกใหม่' }, { status: 400 })
+    }
+
+    const date = transactionDate ? new Date(transactionDate) : undefined
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.transaction.update({
+        where: { id },
+        data: { ...rest, ...(date && { transactionDate: date }) },
+        include: { category: true },
+      })
+      // รายการโอนเก็บยอดไว้สองตาราง ต้องแก้พร้อมกัน
+      if (existing.transfer) {
+        await tx.transfer.update({
+          where: { id: existing.transfer.id },
+          data: {
+            ...(rest.amount !== undefined && { amount: rest.amount }),
+            ...(rest.description !== undefined && { description: rest.description }),
+            ...(date && { transferDate: date }),
+          },
+        })
+      }
+      return row
     })
 
     return NextResponse.json(updated)

@@ -21,7 +21,7 @@ interface ReferralTerms {
 
 export default function DownloadPage() {
   const router = useRouter()
-  const [installPrompt, setInstallPrompt] = useState<any>(null)
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [isInstalled,   setIsInstalled]   = useState(false)
   const [hasRef,        setHasRef]        = useState(false)
   const [terms,         setTerms]         = useState<ReferralTerms | null>(null)
@@ -32,7 +32,7 @@ export default function DownloadPage() {
     const expires = Number(localStorage.getItem('ref_code_expires') ?? 0)
     setHasRef(Boolean(stored && Date.now() < expires))
 
-    const handler = (e: any) => { e.preventDefault(); setInstallPrompt(e) }
+    const handler = (e: BeforeInstallPromptEvent) => { e.preventDefault(); setInstallPrompt(e) }
     window.addEventListener('beforeinstallprompt', handler)
     window.addEventListener('appinstalled', () => setIsInstalled(true))
     if (window.matchMedia('(display-mode: standalone)').matches) setIsInstalled(true)
@@ -94,7 +94,7 @@ export default function DownloadPage() {
             </button>
           ) : (
             <div className="rounded-2xl bg-blue-50 border border-blue-200 px-4 py-3 text-center text-xs text-blue-600">
-              เปิดใน Chrome / Safari แล้วกด "เพิ่มลงหน้าจอหลัก"
+              เปิดใน Chrome / Safari แล้วกด &quot;เพิ่มลงหน้าจอหลัก&quot;
             </div>
           )}
 
