@@ -3,7 +3,7 @@ export default function PrivacyPolicyPage() {
     <main className="max-w-2xl mx-auto px-4 py-10 space-y-6 text-gray-700 text-sm leading-relaxed">
       <div>
         <h1 className="text-2xl font-bold text-gray-900 mb-1">นโยบายความเป็นส่วนตัว</h1>
-        <p className="text-xs text-gray-400">อัปเดตล่าสุด: มิถุนายน 2569 (Version 2026-06)</p>
+        <p className="text-xs text-gray-400">อัปเดตล่าสุด: มกราคม 2570 (Version 2027-01)</p>
       </div>
 
       <section className="space-y-2">
@@ -12,7 +12,7 @@ export default function PrivacyPolicyPage() {
         <ul className="list-disc pl-5 space-y-1">
           <li><strong>ข้อมูลบัญชี:</strong> ชื่อ อีเมล รหัสผ่าน (เข้ารหัสด้วย scrypt)</li>
           <li><strong>ข้อมูลทางการเงิน:</strong> รายรับ รายจ่าย หมวดหมู่ จำนวนเงิน วันที่ ที่คุณบันทึกด้วยตนเอง</li>
-          <li><strong>ข้อมูลสลิป OCR:</strong> ภาพสลิปที่คุณอัปโหลดเพื่ออ่านข้อมูล (ส่งไปยัง OpenAI API และไม่ถูกเก็บบนเซิร์ฟเวอร์ของเรา)</li>
+          <li><strong>ข้อมูลสลิป OCR:</strong> ภาพสลิปที่คุณอัปโหลดเพื่ออ่านข้อมูล (ส่งไปยังผู้ให้บริการ AI ภายนอก คือ Anthropic หรือ OpenAI และไม่ถูกเก็บบนเซิร์ฟเวอร์ของเรา)</li>
           <li><strong>ข้อมูลการใช้งาน:</strong> หน้าที่เยี่ยมชม ฟีเจอร์ที่ใช้ เพื่อปรับปรุงผลิตภัณฑ์</li>
           <li><strong>ข้อมูลการชำระเงิน:</strong> จำนวนเงิน แผนที่เลือก วิธีชำระ (ไม่เก็บข้อมูลบัตรเครดิตโดยตรง)</li>
           <li><strong>ข้อมูลการอ้างอิง:</strong> รหัส Referral และข้อมูล Commission สำหรับโปรแกรมแนะนำเพื่อน</li>
@@ -37,7 +37,7 @@ export default function PrivacyPolicyPage() {
         <h2 className="text-base font-semibold text-gray-800">3. การเปิดเผยข้อมูลต่อบุคคลที่สาม</h2>
         <p>เราเปิดเผยข้อมูลเฉพาะในกรณีต่อไปนี้:</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li><strong>OpenAI:</strong> ภาพสลิปที่คุณอัปโหลดถูกส่งไปประมวลผล OCR ผ่าน OpenAI API ภายใต้นโยบายความเป็นส่วนตัวของ OpenAI</li>
+          <li><strong>Anthropic และ OpenAI:</strong> ภาพสลิปที่คุณอัปโหลด พร้อมชื่อบัญชีที่คุณตั้งไว้ใน MChat (ใช้แยกรายรับ/รายจ่าย) ถูกส่งไปประมวลผล OCR ผ่าน API ของ Anthropic (Claude) หรือ OpenAI ภายใต้นโยบายความเป็นส่วนตัวของผู้ให้บริการนั้น</li>
           <li><strong>Omise:</strong> ข้อมูลการชำระเงินบัตรเครดิต/เดบิต ถูกจัดการโดย Omise ซึ่งเป็น Payment Gateway ที่ได้รับการรับรอง PCI-DSS</li>
           <li><strong>Supabase / Vercel:</strong> ผู้ให้บริการโครงสร้างพื้นฐาน (Infrastructure) ที่เก็บและประมวลผลข้อมูล</li>
           <li><strong>ตามกฎหมาย:</strong> เมื่อได้รับคำสั่งจากหน่วยงานราชการหรือศาล</li>

@@ -60,7 +60,11 @@ const served = (reported: unknown, requested: string): Served =>
 
 export type VisionErrorKind = 'configuration' | 'unreadable' | 'provider'
 export class VisionError extends Error {
-  constructor(public kind: VisionErrorKind, public usage: Usage = NO_USAGE, public model: string | null = null) {
+  /** reason: short code for the log, such as http-401, refusal or empty. Never provider text. */
+  constructor(
+    public kind: VisionErrorKind, public usage: Usage = NO_USAGE, public model: string | null = null,
+    public reason: string = kind,
+  ) {
     super(kind)
   }
 }
@@ -119,13 +123,13 @@ const openai: Attempt = async (req, key, signal) => {
       ] }],
     }),
   })
-  if (res.status === 400) throw new VisionError('unreadable', NO_USAGE, model)
-  if (!res.ok) throw new VisionError('provider', NO_USAGE, model)
+  if (res.status === 400) throw new VisionError('unreadable', NO_USAGE, model, 'http-400')
+  if (!res.ok) throw new VisionError('provider', NO_USAGE, model, `http-${res.status}`)
   const data = await res.json().catch(() => null)
   const actual = served(data?.model, model)
   const usage = used(actual, count(data?.usage?.prompt_tokens), count(data?.usage?.completion_tokens))
   const text = data?.choices?.[0]?.message?.content
-  if (typeof text !== 'string') throw new VisionError('provider', usage, actual.name)
+  if (typeof text !== 'string') throw new VisionError('provider', usage, actual.name, 'empty')
   return { text, usage, model: actual.name }
 }
 
@@ -159,16 +163,17 @@ const anthropic = (provider: 'claude' | 'haiku'): Attempt => async (req, key, si
       ] }],
     }, { signal })
   } catch (e) {
-    if (e instanceof Anthropic.BadRequestError) throw new VisionError('unreadable', NO_USAGE, model)
-    if (e instanceof Anthropic.APIError || e instanceof Error) throw new VisionError('provider', NO_USAGE, model)
+    if (e instanceof Anthropic.BadRequestError) throw new VisionError('unreadable', NO_USAGE, model, 'http-400')
+    if (e instanceof Anthropic.APIError && e.status) throw new VisionError('provider', NO_USAGE, model, `http-${e.status}`)
+    if (e instanceof Error) throw new VisionError('provider', NO_USAGE, model, 'network')
     throw e
   }
   // A fallback model may have served the call: price and record the model that answered.
   const actual = served(res.model, model)
   const usage = used(actual, count(res.usage?.input_tokens), count(res.usage?.output_tokens))
-  if (res.stop_reason === 'refusal') throw new VisionError('provider', usage, actual.name)
+  if (res.stop_reason === 'refusal') throw new VisionError('provider', usage, actual.name, 'refusal')
   const text = res.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('')
-  if (!text) throw new VisionError('provider', usage, actual.name)
+  if (!text) throw new VisionError('provider', usage, actual.name, 'empty')
   return { text, usage, model: actual.name }
 }
 
@@ -188,8 +193,8 @@ const gemini: Attempt = async (req, key, signal) => {
       },
     }),
   })
-  if (res.status === 400) throw new VisionError('unreadable', NO_USAGE, model)
-  if (!res.ok) throw new VisionError('provider', NO_USAGE, model)
+  if (res.status === 400) throw new VisionError('unreadable', NO_USAGE, model, 'http-400')
+  if (!res.ok) throw new VisionError('provider', NO_USAGE, model, `http-${res.status}`)
   const data = await res.json().catch(() => null)
   const meta = data?.usageMetadata
   const actual = served(data?.modelVersion, model)
@@ -199,7 +204,7 @@ const gemini: Attempt = async (req, key, signal) => {
   const text = Array.isArray(parts)
     ? parts.filter((p) => p && !p.thought && typeof p.text === 'string').map((p) => p.text as string).join('')
     : ''
-  if (!text) throw new VisionError('provider', usage, actual.name)
+  if (!text) throw new VisionError('provider', usage, actual.name, 'empty')
   return { text, usage, model: actual.name }
 }
 
@@ -209,9 +214,13 @@ const ATTEMPTS: Record<Provider, Attempt> = { openai, claude: anthropic('claude'
  * Runs the chain. On failure the error carries the tokens billed by every attempt and the
  * last model tried (the one that answered, when a reply came back), so a failed job still
  * records its cost. HTTP errors carry no usage: providers do not bill them.
+ *
+ * Logs which provider answered and why an earlier one did not, because a hand-over is
+ * otherwise invisible (an expired key looks like a working one). No image, prompt, text or user.
  */
 export async function readImage(req: VisionRequest): Promise<VisionResult> {
   const chain = configured(req.providers)
+  for (const p of req.providers) if (!chain.includes(p)) console.warn(`[OCR] skipped provider=${p} reason=no-key`)
   if (!chain.length) throw new VisionError('configuration')
   const deadline = Date.now() + req.timeoutMs
   let spent = NO_USAGE
@@ -219,13 +228,18 @@ export async function readImage(req: VisionRequest): Promise<VisionResult> {
   for (const provider of chain) {
     const left = deadline - Date.now()
     if (left < 1000) break
+    const started = Date.now()
+    const signal = AbortSignal.timeout(left)
     try {
-      const out = await ATTEMPTS[provider](req, process.env[KEYS[provider]]!, AbortSignal.timeout(left))
+      const out = await ATTEMPTS[provider](req, process.env[KEYS[provider]]!, signal)
+      console.info(`[OCR] served provider=${provider} model=${out.model} ms=${Date.now() - started}`)
       return { ...out, usage: add(spent, out.usage) }
     } catch (e) {
-      const err = e instanceof VisionError ? e : new VisionError('provider', NO_USAGE, MODELS[provider])
+      const err = e instanceof VisionError ? e : new VisionError('provider', NO_USAGE, MODELS[provider], 'network')
+      const reason = signal.aborted ? 'timeout' : err.reason
+      console.warn(`[OCR] failed provider=${provider} model=${err.model ?? MODELS[provider]} reason=${reason} ms=${Date.now() - started}`)
       spent = add(spent, err.usage)
-      last = new VisionError(err.kind, spent, err.model ?? MODELS[provider])
+      last = new VisionError(err.kind, spent, err.model ?? MODELS[provider], reason)
     }
   }
   throw last

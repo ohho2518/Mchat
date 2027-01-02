@@ -2,7 +2,7 @@
 
 > เจ้าของเป็นผู้รันเองทุกคำสั่ง · ฐานเป้าหมาย = Supabase **production** ของ MChat
 > ⚠️ Vercel deploy production จาก `main` อัตโนมัติ → **merge PR #2 หลังจากข้อ 1–3 ผ่านครบแล้วเท่านั้น**
-> migration ทั้ง 11 ตัวเป็นแบบเพิ่มอย่างเดียว โค้ดที่รันอยู่ตอนนี้ (`b7e78ba`) ใช้กับฐานที่ migrate แล้วได้ตามปกติ
+> migration ทั้ง 11 ตัวเป็นแบบเพิ่มอย่างเดียว โค้ดที่รันอยู่ตอนนี้ (1.3.0, `fe6eba1`) ใช้กับฐานที่ migrate แล้วได้ตามปกติ
 
 คำสั่งทั้งหมดเป็น Windows PowerShell 5.1 (ไฟล์ SQL เขียนแบบไม่มี BOM เพื่อให้ Postgres อ่านได้) รันจากโฟลเดอร์โครงการ โดย checkout branch `tf/taxflow-tf1-tf4` (มีโฟลเดอร์ migration ครบ)
 
@@ -106,7 +106,7 @@ Vercel → Project mchat → Settings → Environment Variables
 3. ส่ง error มาให้ตรวจก่อนรันใหม่ · ระบบ production ยังเป็นโค้ดเดิม ไม่กระทบผู้ใช้
 
 ### R2 — หลัง merge แล้วแอปมีปัญหา (ย้อนเฉพาะโค้ด)
-- เร็วที่สุด: Vercel → Deployments → เลือก production deployment ของ `b7e78ba` → **Instant Rollback**
+- เร็วที่สุด: Vercel → Deployments → เลือก production deployment ของ 1.3.0 (`fe6eba1`, tag `v1.3.0` · ห้ามย้อนไป `b7e78ba` เพราะสมัครสมาชิกใช้ไม่ได้) → **Instant Rollback**
 - แล้วเปิด PR revert: `gh pr view 2 --json mergeCommit` เอา SHA → `git revert -m 1 <SHA>` บน branch ใหม่ → PR → merge
 - ฐานข้อมูลคงไว้ได้ โค้ดเดิมไม่ใช้ตาราง/คอลัมน์ใหม่
 
