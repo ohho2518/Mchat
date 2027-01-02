@@ -8,6 +8,8 @@
 
 ## Last Updated
 
+2027-01-02 — แก้สมัครสมาชิก/เปลี่ยนรหัสผ่านตอบ 500 (branch `fix/signup-scrypt-maxmem` ยังไม่ merge/deploy): scrypt N=65536 ต้องใช้ 64 MiB แต่ Node ให้ค่าเริ่มต้น 32 MiB จึงตั้ง `maxmem` 80 MiB ใน `src/lib/utils/password.ts` · แยกจาก commit `2746a05` ใน PR #2 · ทดสอบ `node --test tests/tf0/password.test.mjs` · เข้าเกณฑ์ PATCH ตาม PROTOCOL-007 ให้ขึ้นเลข 1.2.1 ตอนปล่อย
+
 2026-07-20 — 🚀 GO-LIVE / Production On Sale (Stripe live + auto-renew)
 
 ---

@@ -4,7 +4,8 @@ const SCRYPT_N = 65536  // 2^16 — 4× Node.js default; new passwords use this 
 
 function scryptDeriveKey(password: string, salt: string, keylen: number, N: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    scrypt(password, salt, keylen, { N }, (err, key) => {
+    // N=65536 with r=8 needs 64 MiB plus working space.
+    scrypt(password, salt, keylen, { N, maxmem: 80 * 1024 * 1024 }, (err, key) => {
       if (err) reject(err); else resolve(key)
     })
   })
@@ -37,5 +38,5 @@ export async function verifyPassword(password: string, stored: string): Promise<
   if (!N || !salt || !hash) return false
   const hashBuf    = Buffer.from(hash, 'hex')
   const derivedBuf = await scryptDeriveKey(password, salt, 64, N)
-  return timingSafeEqual(hashBuf, derivedBuf)
+  return hashBuf.length === derivedBuf.length && timingSafeEqual(hashBuf, derivedBuf)
 }
