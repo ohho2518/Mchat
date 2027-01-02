@@ -149,7 +149,7 @@ async function main() {
 
   server.close()
   console.log(failures ? `\n${failures} FAILED` : '\nALL PASS')
-  process.exit(failures ? 1 : 0)
+  process.exitCode = failures ? 1 : 0
 }
 
 main().catch((err) => { console.error(err); process.exit(1) })
