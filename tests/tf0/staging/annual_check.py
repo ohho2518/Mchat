@@ -281,7 +281,10 @@ async def verify_annual(base, origin, password):
         assert (s26["rules"]["status"], s26["rules"]["version"], s26["calculation"]) == ("awaiting_review", "2569.2-draft", None)
         assert s26["sections"]["40_2"]["count"] >= 1
         s27 = await summary(a, 2027)
-        assert (s27["rules"]["status"], s27["calculation"], s27["income"]["count"]) == ("unsupported", None, 0)
+        # smoke.cjs adds one income dated today, so 2027 is not empty when the suite runs in 2027.
+        in_2027 = await dst.fetchval("""SELECT count(*) FROM mchat_sources WHERE workspace_id=$1 AND state='review'
+            AND kind='income' AND entry_date >= DATE '2027-01-01' AND entry_date < DATE '2028-01-01'""", ws_a)
+        assert (s27["rules"]["status"], s27["calculation"], s27["income"]["count"]) == ("unsupported", None, in_2027)
         print("PASS 2569 draft locked (no figures), 2570 unsupported, no rules borrowed", flush=True)
 
         # 8. Isolation and input checks.

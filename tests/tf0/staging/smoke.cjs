@@ -168,8 +168,16 @@ async function mchat(p){
  await p.getByText('ยังไม่เคยปิดเดือน').waitFor()
  console.log('PASS TF2.4 Chrome month close section')
  await p.getByRole('heading',{name:'ภาษีรายปี (ประมาณการ)'}).waitFor()
- await p.getByText(/ยังรอผู้เชี่ยวชาญภาษีตรวจ/).waitFor()
+ // The page opens on the current year, where today's income is. Only 2569 has a (draft) rule file;
+ // any other year must say unsupported instead of borrowing those rules.
+ const taxYear=p.getByLabel('ปีภาษี',{exact:true})
+ const openedBE=Number(await taxYear.inputValue())+543
+ if(openedBE===2569) await p.getByText(/กฎปี 2569 ยังรอผู้เชี่ยวชาญภาษีตรวจ/).waitFor()
+ else await p.getByText(`ยังไม่รองรับปีภาษี ${openedBE} ระบบไม่ใช้กฎปีอื่นแทน`).waitFor()
  await p.getByText(/ยังไม่เลือกมาตรา 1 รายการ/).waitFor()
+ assert.equal(await p.getByText('ประมาณการชำระเพิ่ม').count(),0)
+ await taxYear.selectOption('2026')
+ await p.getByText(/กฎปี 2569 ยังรอผู้เชี่ยวชาญภาษีตรวจ/).waitFor()
  assert.equal(await p.getByText('ประมาณการชำระเพิ่ม').count(),0)
  console.log('PASS TF3 Chrome annual section: draft rules locked, missing section listed, no figure')
  const second=await p.context().browser().newPage({serviceWorkers:'block'})
