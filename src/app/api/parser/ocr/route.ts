@@ -142,7 +142,7 @@ export async function POST(req: Request) {
       }
     }
 
-    // Provider order from OCR_PROVIDERS (e.g. "haiku,openai"); default openai.
+    // Provider order from OCR_PROVIDERS (e.g. "haiku,openai"); default haiku, then openai until 2027-01-14.
     const providers = providerChain(process.env.OCR_PROVIDERS)
     if (!configured(providers).length) {
       return NextResponse.json({ error: 'OCR ไม่พร้อมใช้งาน (ยังไม่ได้ตั้งคีย์ผู้ให้บริการ)' }, { status: 503 })

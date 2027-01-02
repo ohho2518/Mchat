@@ -16,6 +16,16 @@ export const MODELS: Record<Provider, string> = {
   gemini: 'gemini-3.6-flash',
 }
 
+// Providers whose fixed model stops answering on a known date (UTC). From that day they are
+// left out of every chain, so a leftover env value cannot send slips to a dead model.
+const RETIRES: Partial<Record<Provider, string>> = {
+  openai: '2027-01-14', // gpt-4o-mini
+}
+const isRetired = (p: Provider, now: Date) => {
+  const day = RETIRES[p]
+  return day !== undefined && now.toISOString().slice(0, 10) >= day
+}
+
 const KEYS: Record<Provider, string> = {
   openai: 'OPENAI_API_KEY',
   claude: 'ANTHROPIC_API_KEY',
@@ -69,12 +79,17 @@ export class VisionError extends Error {
   }
 }
 
-/** Reads a comma list such as "haiku,claude,openai". Unknown names are skipped; empty → openai. */
-export function providerChain(value: string | undefined): Provider[] {
+/**
+ * Reads a comma list such as "haiku,openai". Unknown and retired names are skipped.
+ * Empty → haiku, then openai until it retires. Never returns an empty list: haiku is the last resort.
+ * Sonnet is not a default fallback: on slips it got the money direction wrong (TF4-COST-OCR.md 8).
+ */
+export function providerChain(value: string | undefined, now: Date = new Date()): Provider[] {
   const list = (value ?? '').split(',').map((s) => s.trim().toLowerCase())
     .filter((s): s is Provider => (PROVIDERS as readonly string[]).includes(s))
-  const unique = [...new Set(list)]
-  return unique.length ? unique : ['openai']
+  const wanted: Provider[] = list.length ? [...new Set(list)] : ['haiku', 'openai']
+  const live = wanted.filter((p) => !isRetired(p, now))
+  return live.length ? live : ['haiku']
 }
 
 /** Providers in the chain that have a key set. */
@@ -208,10 +223,15 @@ const gemini: Attempt = async (req, key, signal) => {
   return { text, usage, model: actual.name }
 }
 
+// Worth a second try on the same provider: busy, down or unreachable. Not a refusal, a bad key or a bad image.
+const isTransient = (reason: string) => reason === 'network' || reason === 'http-429' || /^http-5\d\d$/.test(reason)
+const RETRY_PAUSE_MS = 500
+
 const ATTEMPTS: Record<Provider, Attempt> = { openai, claude: anthropic('claude'), haiku: anthropic('haiku'), gemini }
 
 /**
- * Runs the chain. On failure the error carries the tokens billed by every attempt and the
+ * Runs the chain. With a single usable provider there is no one to hand over to, so a transient
+ * failure gets one more try on it. On failure the error carries the tokens billed by every attempt and the
  * last model tried (the one that answered, when a reply came back), so a failed job still
  * records its cost. HTTP errors carry no usage: providers do not bill them.
  *
@@ -225,7 +245,12 @@ export async function readImage(req: VisionRequest): Promise<VisionResult> {
   const deadline = Date.now() + req.timeoutMs
   let spent = NO_USAGE
   let last: VisionError = new VisionError('provider')
-  for (const provider of chain) {
+  const tries = chain.length === 1 ? [chain[0], chain[0]] : chain
+  for (const [i, provider] of tries.entries()) {
+    if (chain.length === 1 && i === 1) {
+      if (!isTransient(last.reason)) break
+      await new Promise((r) => setTimeout(r, RETRY_PAUSE_MS))
+    }
     const left = deadline - Date.now()
     if (left < 1000) break
     const started = Date.now()
