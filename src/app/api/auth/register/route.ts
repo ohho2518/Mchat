@@ -82,7 +82,7 @@ export async function POST(req: Request) {
       // Record PDPA consent
       await tx.userConsent.createMany({
         data: [
-          { userId: newUser.id, type: 'privacy_policy', version: '2026-06', ip, userAgent },
+          { userId: newUser.id, type: 'privacy_policy', version: '2027-01', ip, userAgent },
           { userId: newUser.id, type: 'terms',          version: '2026-06', ip, userAgent },
         ],
       })

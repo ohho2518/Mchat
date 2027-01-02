@@ -25,7 +25,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Payment | Stripe Checkout (บัตร + PromptPay, THB) — ช่องทางหลัก · Omise + manual PromptPay — สำรอง |
 | Database | Supabase PostgreSQL + Prisma ORM v6 |
 | Voice | Web Speech API built-in (lang=th-TH) |
-| OCR | OpenAI GPT-4o-mini (`gpt-4o-mini`, vision detail:low) |
+| OCR | `src/lib/ocr/vision.ts` เลือกผู้ให้บริการตามลำดับใน `OCR_PROVIDERS`: `openai` = `gpt-4o-mini` (ค่าเริ่มต้น, ปิด 2027-01-14) · `haiku` = `claude-haiku-5-5` thinking adaptive/effort low (แนะนำ) · `claude` = `claude-sonnet-5-5` · `gemini` = `gemini-3.6-flash` · ราคาใน `src/lib/ocr/prices.ts` |
 | Export | xlsx + papaparse |
 | PWA | public/manifest.json + public/sw.js + src/app/PwaRegister.tsx |
 | Package manager | npm |
@@ -178,6 +178,9 @@ npm run start    # start production server
 # Parser unit tests (41 test cases)
 npm run test:parser
 
+# OCR provider chain (loopback fake, ไม่เรียกผู้ให้บริการจริง)
+npx tsx tests/ocr/vision.test.ts
+
 # E2E tests (Playwright) — ต้องมี dev server รันอยู่ หรือ playwright จะรันให้อัตโนมัติ
 npm run test:e2e           # headless
 npm run test:e2e:ui        # Playwright UI mode
@@ -205,7 +208,9 @@ DATABASE_URL="postgresql://..."       # Supabase pooler URL — ใช้สำ�
 DIRECT_URL="postgresql://..."         # Supabase direct URL — ใช้สำหรับ prisma migrate เท่านั้น
 NEXTAUTH_SECRET="..."                 # generate: openssl rand -base64 32
 NEXTAUTH_URL="http://localhost:3000"  # production: https://mchat-git-main-vinit-deekhanu-s-projects.vercel.app
-ANTHROPIC_API_KEY="sk-ant-..."        # Anthropic API key — ใช้สำหรับ OCR สลิป (api/parser/ocr)
+OPENAI_API_KEY="sk-..."               # OCR ผู้ให้บริการค่าเริ่มต้น (gpt-4o-mini)
+ANTHROPIC_API_KEY="sk-ant-..."        # OCR ผ่าน Claude Haiku/Sonnet (ถ้าอยู่ใน OCR_PROVIDERS)
+OCR_PROVIDERS="haiku,openai"          # ลำดับผู้ให้บริการ OCR สลิป (openai|haiku|claude|gemini) — ตัวแรกล้ม/ปฏิเสธ/ไม่มี key → ตัวถัดไป · ว่าง = openai
 
 # Payment — Stripe เป็นช่องทางหลัก (ถ้าไม่ตั้ง /pricing จะ fallback manual PromptPay)
 STRIPE_SECRET_KEY="sk_test_..."       # สร้าง Checkout Session + verify webhook
@@ -253,7 +258,7 @@ Type detection priority (fixed): **transfer > debt > expense > income**
 User กดปุ่มกล้อง → เลือกรูป/ถ่ายภาพ
   → SlipUploadButton resize → POST /api/parser/ocr
   → route ดึง Account.name ทั้งหมดของ user จาก DB
-  → ส่งชื่อบัญชีไปใน prompt → GPT-4o-mini อ่านสลิป
+  → ส่งชื่อบัญชีไปใน prompt → readImage() ตามลำดับ OCR_PROVIDERS อ่านสลิป
   → return { text, holderName }
   → ChatInput เก็บ holderName ไว้ใน pendingHolder state
   → User Submit → handleSubmit(text, holderName)
@@ -338,6 +343,7 @@ User กดปุ่มกล้อง → เลือกรูป/ถ่าย
 | เพิ่ม API endpoint | `src/app/api/<group>/route.ts` + validator ใน `src/lib/validators/` |
 | เพิ่ม DB field | `prisma/schema.prisma` → `npx prisma migrate dev` → อัปเดต types |
 | แก้ OCR prompt | `src/app/api/parser/ocr/route.ts` → buildPrompt() |
+| เพิ่ม/เปลี่ยนผู้ให้บริการหรือราคา OCR | `src/lib/ocr/vision.ts` (MODELS) + `src/lib/ocr/prices.ts` |
 | เพิ่ม parser keyword | `src/data/seedCategories.ts` (keywords array) → re-seed |
 | แก้ parser logic | `src/lib/parser/*.ts` → รัน test ด้วย `npx tsx tests/parser/...` |
 | แก้ dashboard chart | `src/components/dashboard/` + `src/app/api/dashboard/*/route.ts` |
