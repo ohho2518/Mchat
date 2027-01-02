@@ -4,6 +4,10 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
 import { getStripe, getBaseUrl, STRIPE_ENABLED } from '@/lib/stripe'
 import { PLAN_LABELS, PLAN_PRICES, computePlanAmount, findCreditPack, VALID_PLAN_MONTHS } from '@/lib/features'
+import { completeCheckout } from '@/lib/stripeEvents'
+import { hasLiveSubscription } from '@/lib/entitlement'
+import { lockUser } from '@/lib/db/lockUser'
+import type Stripe from 'stripe'
 import { z } from 'zod'
 
 export const dynamic = 'force-dynamic'
@@ -26,6 +30,34 @@ const schema = z.union([
     refCode: z.string().max(20).optional(),
   }),
 ])
+
+const BUSY = 'กำลังเปิดหน้าชำระเงินอยู่ กรุณารอสักครู่แล้วลองใหม่'
+
+const abandon = (id: string) => prisma.payment.updateMany({
+  where: { id, status: 'pending' },
+  data:  { status: 'failed' },
+})
+
+// คำขอที่จองแล้วแต่ยังสร้าง session ไม่เสร็จ · เกินเวลานี้ถือว่าค้าง
+const CLAIM_MS = 2 * 60_000
+
+// ปิดหน้าชำระเงินเดิมที่ Stripe ให้จ่ายไม่ได้อีก คืน session ถ้าจ่ายจบไปแล้ว
+async function closeSession(stripe: Stripe, id: string): Promise<Stripe.Checkout.Session | null> {
+  try {
+    await stripe.checkout.sessions.expire(id)
+    return null
+  } catch {
+    try {
+      const s = await stripe.checkout.sessions.retrieve(id)
+      if (s.status === 'expired') return null
+      if (s.status === 'complete') return s
+    } catch (err) {
+      if (err instanceof Error && 'code' in err && err.code === 'resource_missing') return null
+      throw err
+    }
+    throw new Error('Could not close the previous checkout session')
+  }
+}
 
 export async function POST(req: Request) {
   if (!STRIPE_ENABLED) {
@@ -75,49 +107,69 @@ export async function POST(req: Request) {
   }
   const amountSatang = Math.round(amount * 100)
 
+  let pendingId: string | undefined
   try {
     const stripe = getStripe()
 
-    // ── C1: กัน double-subscribe → double-billing ────────────────────────────
-    // ถ้ามี subscription ที่ยังเดินอยู่ (active/past_due) ห้ามสมัครใหม่ซ้ำ
-    // (User.stripeSubscriptionId เก็บได้ตัวเดียว — สมัครซ้ำจะทำให้ตัวเดิมกลายเป็น orphan ที่ตัดบัตรต่อโดยยกเลิกไม่ได้)
-    if (isSubscription) {
-      const existing = await prisma.user.findUnique({
-        where:  { id: userId },
-        select: { stripeSubscriptionId: true, subscriptionStatus: true },
-      })
-      if (
-        existing?.stripeSubscriptionId &&
-        (existing.subscriptionStatus === 'active' || existing.subscriptionStatus === 'past_due')
-      ) {
-        return NextResponse.json(
-          { error: 'คุณมีการต่ออายุอัตโนมัติอยู่แล้ว — จัดการหรือยกเลิกได้ที่หน้าตั้งค่าก่อน' },
-          { status: 409 },
-        )
+    // ── จองคำขอชำระก่อน (ได้ id ไว้ผูกกับ metadata) ─────────────────────────────
+    // ผู้ใช้หนึ่งคนมีหน้าชำระเงินที่จ่ายได้ทีละหน้า และมี subscription ได้ตัวเดียว
+    // (User.stripeSubscriptionId เก็บได้ตัวเดียว — ตัวที่สองจะตัดบัตรต่อโดยยกเลิกในแอปไม่ได้)
+    const claim = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      if (isSubscription) {
+        const user = await tx.user.findUnique({
+          where:  { id: userId },
+          select: { stripeSubscriptionId: true, subscriptionStatus: true },
+        })
+        if (hasLiveSubscription(user)) {
+          return { error: 'คุณมีการต่ออายุอัตโนมัติอยู่แล้ว — จัดการหรือยกเลิกได้ที่หน้าตั้งค่าก่อน' }
+        }
       }
+      const previous = await tx.payment.findMany({
+        where:  { userId, status: 'pending', method: 'stripe' },
+        select: { id: true, stripeSessionId: true, createdAt: true },
+      })
+      if (previous.some((p) => !p.stripeSessionId && Date.now() - p.createdAt.getTime() < CLAIM_MS)) {
+        return { error: BUSY }
+      }
+      const payment = await tx.payment.create({
+        data: {
+          userId,
+          plan:    data.kind === 'plan' ? data.plan : null,
+          months,
+          credits: data.kind === 'plan' ? null : data.credits,
+          amount,
+          method:  'stripe',
+          status:  'pending',
+        },
+      })
+      return { payment, previous }
+    })
+    if (!claim.payment) return NextResponse.json({ error: claim.error }, { status: 409 })
+    const { payment, previous } = claim
+    pendingId = payment.id
+
+    // ── ปิดหน้าชำระเงินเดิมที่ค้าง ก่อนเปิดหน้าใหม่ ──────────────────────────────
+    for (const old of previous) {
+      const done = old.stripeSessionId ? await closeSession(stripe, old.stripeSessionId) : null
+      if (!done) {
+        await abandon(old.id)
+        continue
+      }
+      // จ่ายไปแล้วแต่ webhook ยังมาไม่ถึง → ให้สิทธิ์จากผลของ Stripe และไม่เปิดให้จ่ายซ้ำ
+      await abandon(payment.id)
+      const paid = done.payment_status === 'paid'
+      if (paid) await completeCheckout(done)
+      return NextResponse.json({
+        error: paid
+          ? 'การชำระเงินก่อนหน้าสำเร็จแล้ว กรุณาโหลดหน้านี้ใหม่'
+          : 'การชำระเงินก่อนหน้ากำลังรอผลจากธนาคาร กรุณารอสักครู่',
+      }, { status: 409 })
     }
-
-    // ── สร้าง pending Payment ก่อน (ได้ id ไว้ผูกกับ metadata) ──────────────────
-    // ยกเลิก pending stripe เดิมที่ยังค้าง (checkout ที่ผู้ใช้ทิ้งไว้) — กัน pending ค้าง
-    await prisma.payment.updateMany({
-      where:  { userId, status: 'pending', method: 'stripe' },
-      data:   { status: 'failed' },
-    })
-
-    const payment = await prisma.payment.create({
-      data: {
-        userId,
-        plan:    data.kind === 'plan' ? data.plan : null,
-        months,
-        credits: data.kind === 'plan' ? null : data.credits,
-        amount,
-        method:  'stripe',
-        status:  'pending',
-      },
-    })
 
     // ── metadata ผูกกับทั้ง session, subscription, invoice ─────────────────────
     const metadata: Record<string, string> = {
+      app:       'mchat',   // บัญชี Stripe ใช้ร่วมหลายแอป (PROTOCOL-006 §4.2)
       paymentId: payment.id,
       userId,
       kind:      data.kind,
@@ -135,7 +187,7 @@ export async function POST(req: Request) {
     const successUrl = `${baseUrl}/pricing?stripe=success&session_id={CHECKOUT_SESSION_ID}`
     const cancelUrl  = `${baseUrl}/pricing?stripe=cancel`
 
-    let checkoutUrl: string | null
+    let checkout: Stripe.Checkout.Session
 
     if (isSubscription) {
       // ── SUBSCRIPTION (auto-renew รายเดือน) ────────────────────────────────
@@ -156,7 +208,7 @@ export async function POST(req: Request) {
         await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: customerId } })
       }
 
-      const checkout = await stripe.checkout.sessions.create({
+      checkout = await stripe.checkout.sessions.create({
         mode:                 'subscription',
         payment_method_types: ['card'],
         customer:             customerId,
@@ -178,11 +230,9 @@ export async function POST(req: Request) {
         success_url: successUrl,
         cancel_url:  cancelUrl,
       })
-      checkoutUrl = checkout.url
-      await prisma.payment.update({ where: { id: payment.id }, data: { stripeSessionId: checkout.id } })
     } else {
       // ── ONE-TIME (จ่ายครั้งเดียว) — card + promptpay ──────────────────────
-      const checkout = await stripe.checkout.sessions.create({
+      checkout = await stripe.checkout.sessions.create({
         mode:                 'payment',
         payment_method_types: ['card', 'promptpay'],
         line_items: [
@@ -202,14 +252,21 @@ export async function POST(req: Request) {
         // หมดอายุใน 60 นาที — เผื่อ margin จากขั้นต่ำ 30 นาทีของ Stripe
         expires_at:  Math.floor(Date.now() / 1000) + 60 * 60,
       })
-      checkoutUrl = checkout.url
-      await prisma.payment.update({ where: { id: payment.id }, data: { stripeSessionId: checkout.id } })
     }
 
-    return NextResponse.json({ url: checkoutUrl })
+    const saved = await prisma.payment.updateMany({
+      where: { id: payment.id, status: 'pending' },
+      data:  { stripeSessionId: checkout.id },
+    })
+    if (saved.count === 0) {
+      // ช้าจนคำขอใหม่กว่ามาแทนแล้ว → ปิดหน้านี้ ไม่ให้เหลือหน้าจ่ายเงินสองหน้า
+      await closeSession(stripe, checkout.id)
+      return NextResponse.json({ error: BUSY }, { status: 409 })
+    }
+    return NextResponse.json({ url: checkout.url })
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Stripe checkout error'
+    if (pendingId) await abandon(pendingId).catch(() => console.error('Could not mark failed checkout'))
     console.error('Stripe checkout error:', err)
-    return NextResponse.json({ error: msg }, { status: 500 })
+    return NextResponse.json({ error: 'ไม่สามารถเริ่มชำระเงินได้ กรุณาลองใหม่ภายหลัง' }, { status: 500 })
   }
 }

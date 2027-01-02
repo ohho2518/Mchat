@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db/prisma'
 import { PLAN_LIMITS, getThaiMonth } from '@/lib/features'
 import type { Plan } from '@/lib/features'
 import { checkRateLimit } from '@/lib/ratelimit'
+import { refundOcr, reserveOcr, type OcrCharge } from '@/lib/ocrQuota'
 import { configured, providerChain, readImage, VisionError } from '@/lib/ocr/vision'
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
@@ -100,6 +101,7 @@ function buildPrompt(
 }
 
 export async function POST(req: Request) {
+  let charge: OcrCharge | null = null   // สิทธิ์ที่จองไว้และยังไม่ได้ใช้ → คืนใน finally
   try {
     const session = await getServerSession(authOptions)
     if (!session?.user?.id) {
@@ -109,37 +111,6 @@ export async function POST(req: Request) {
     const ocrAllowed = await checkRateLimit(`ocr:${session.user.id}`, 10, 60_000)
     if (!ocrAllowed) {
       return NextResponse.json({ error: 'ส่งรูปเร็วเกินไป กรุณารอสักครู่' }, { status: 429 })
-    }
-
-    // Monthly quota check + credit fallback
-    const plan      = (session.user.plan ?? 'free') as Plan
-    const ocrLimit  = PLAN_LIMITS[plan].ocrPerMonth
-    const month     = getThaiMonth()
-    let   useCredit = false
-
-    if (ocrLimit !== null) {
-      const quota = await prisma.usageQuota.upsert({
-        where:  { userId_month: { userId: session.user.id, month } },
-        create: { userId: session.user.id, month, ocrCount: 0 },
-        update: {},
-        select: { ocrCount: true },
-      })
-      if (quota.ocrCount >= ocrLimit) {
-        // Monthly quota exceeded — fall back to extra credits
-        const user = await prisma.user.findUnique({
-          where:  { id: session.user.id },
-          select: { ocrCredits: true },
-        })
-        if (!user?.ocrCredits || user.ocrCredits <= 0) {
-          return NextResponse.json({
-            error: `ใช้ OCR ครบ ${ocrLimit} ครั้งแล้วในเดือนนี้ กรุณาซื้อเครดิตเพิ่ม`,
-            code:  'OCR_QUOTA_EXCEEDED',
-            used:  quota.ocrCount,
-            limit: ocrLimit,
-          }, { status: 429 })
-        }
-        useCredit = true
-      }
     }
 
     // Provider order from OCR_PROVIDERS (e.g. "haiku,openai"); default haiku, then openai until 2027-01-14.
@@ -186,6 +157,19 @@ export async function POST(req: Request) {
     }
     const prompt = buildPrompt(accountNames, merchants)
 
+    // จองสิทธิ์หลังตรวจคำขอครบ และก่อนเรียกผู้ให้บริการ
+    const plan     = (session.user.plan ?? 'free') as Plan
+    const ocrLimit = PLAN_LIMITS[plan].ocrPerMonth
+    charge = await reserveOcr(session.user.id, getThaiMonth(), ocrLimit)
+    if (!charge) {
+      return NextResponse.json({
+        error: `ใช้ OCR ครบ ${ocrLimit} ครั้งแล้วในเดือนนี้ กรุณาซื้อเครดิตเพิ่ม`,
+        code:  'OCR_QUOTA_EXCEEDED',
+        used:  ocrLimit,
+        limit: ocrLimit,
+      }, { status: 429 })
+    }
+
     let raw: string
     try {
       const read = await readImage({
@@ -215,19 +199,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'อ่านรูปไม่ได้ — ลองถ่ายรูปใหม่ให้ชัดขึ้น' }, { status: 422 })
     }
 
-    // Deduct quota or credit after successful OCR
-    if (useCredit) {
-      await prisma.user.update({
-        where: { id: session.user.id },
-        data:  { ocrCredits: { decrement: 1 } },
-      })
-    } else if (ocrLimit !== null) {
-      await prisma.usageQuota.update({
-        where: { userId_month: { userId: session.user.id, month } },
-        data:  { ocrCount: { increment: 1 } },
-      })
-    }
-
+    charge = null   // อ่านสำเร็จ สิทธิ์ที่จองถือว่าใช้แล้ว
     return NextResponse.json({ text, holderName })
   } catch (err) {
     if (err instanceof Error && err.name === 'TimeoutError') {
@@ -235,5 +207,7 @@ export async function POST(req: Request) {
     }
     console.error('[OCR] Unhandled error:', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  } finally {
+    if (charge) await refundOcr(charge).catch((err) => console.error('[OCR] refund failed:', err))
   }
 }

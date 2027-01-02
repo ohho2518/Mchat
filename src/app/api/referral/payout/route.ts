@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
+import { lockUser } from '@/lib/db/lockUser'
+import { getReferralBalance } from '@/lib/referralBalance'
 import { z } from 'zod'
 
 const schema = z.object({
@@ -24,43 +26,35 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(await req.json())
   if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 })
 
-  const { amount, paymentMethod, accountName, promptpayNumber, accountNumber } = parsed.data
+  const { paymentMethod, accountName, promptpayNumber, accountNumber } = parsed.data
+  const amount = Math.round(parsed.data.amount * 100) / 100
   const userId = session.user.id
 
   try {
-    // Check available balance
-    const [approvedAgg, pendingPayoutAgg] = await Promise.all([
-      prisma.commission.aggregate({
-        where: { referrerUserId: userId, status: 'approved' },
-        _sum: { amount: true },
-      }),
-      prisma.payoutRequest.aggregate({
-        where: { userId, status: { in: ['requested', 'processing'] } },
-        _sum: { amount: true },
-      }),
-    ])
+    // ตรวจยอดและจองในธุรกรรมเดียว คำขอพร้อมกันของผู้ใช้คนเดียวกันต้องรอกัน
+    const { payout, available } = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const { available } = await getReferralBalance(tx, userId)
+      if (available < amount) return { payout: null, available }
+      const payout = await tx.payoutRequest.create({
+        data: {
+          userId,
+          amount,
+          paymentMethod,
+          accountName,
+          promptpayNumber: promptpayNumber ? maskEnd(promptpayNumber) : null,
+          accountNumber:   accountNumber   ? maskEnd(accountNumber)   : null,
+        },
+      })
+      return { payout, available }
+    })
 
-    const approved  = Number(approvedAgg._sum.amount ?? 0)
-    const inQueue   = Number(pendingPayoutAgg._sum.amount ?? 0)
-    const available = approved - inQueue
-
-    if (available < amount) {
+    if (!payout) {
       return NextResponse.json(
         { error: `ยอดที่ถอนได้ ${available.toFixed(2)} บาท (ต่ำกว่าที่ขอ ${amount} บาท)` },
         { status: 400 }
       )
     }
-
-    const payout = await prisma.payoutRequest.create({
-      data: {
-        userId,
-        amount,
-        paymentMethod,
-        accountName,
-        promptpayNumber: promptpayNumber ? maskEnd(promptpayNumber) : null,
-        accountNumber:   accountNumber   ? maskEnd(accountNumber)   : null,
-      },
-    })
 
     return NextResponse.json(payout, { status: 201 })
   } catch {

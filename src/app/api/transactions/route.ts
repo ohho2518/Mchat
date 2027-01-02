@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
 import { CreateTransactionSchema, TransactionFilterSchema } from '@/lib/validators/transaction'
+import { refsAllowed } from '@/lib/ownedRefs'
 import { PLAN_LIMITS } from '@/lib/features'
 import type { Plan } from '@/lib/features'
 
@@ -92,6 +93,9 @@ export async function POST(req: Request) {
     }
 
     const { transactionDate, ...rest } = parsed.data
+    if (!await refsAllowed(session.user.id, rest)) {
+      return NextResponse.json({ error: 'หมวดหมู่หรือบัญชีไม่ถูกต้อง' }, { status: 400 })
+    }
 
     const transaction = await prisma.transaction.create({
       data: {

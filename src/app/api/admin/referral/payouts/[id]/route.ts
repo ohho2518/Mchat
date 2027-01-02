@@ -4,6 +4,8 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
 import { z } from 'zod'
 import { logAudit } from '@/lib/audit'
+import { lockUser } from '@/lib/db/lockUser'
+import { getReferralBalance, settleCommissions } from '@/lib/referralBalance'
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL
 
@@ -30,28 +32,25 @@ export async function PATCH(
   try {
     const payout = await prisma.payoutRequest.findUnique({ where: { id } })
     if (!payout) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    if (!['requested', 'processing'].includes(payout.status)) {
-      return NextResponse.json({ error: 'สถานะไม่ถูกต้อง' }, { status: 409 })
-    }
 
-    if (action === 'pay') {
-      // Mark payout paid + mark corresponding commissions as paid
-      await prisma.$transaction([
-        prisma.payoutRequest.update({
-          where: { id },
-          data: { status: 'paid', paidAt: new Date(), adminNote: adminNote ?? null },
-        }),
-        prisma.commission.updateMany({
-          where: { referrerUserId: payout.userId, status: 'approved' },
-          data:  { status: 'paid', paidAt: new Date() },
-        }),
-      ])
-    } else {
-      await prisma.payoutRequest.update({
-        where: { id },
-        data: { status: 'rejected', adminNote: adminNote ?? null },
+    // เปลี่ยนสถานะแบบมีเงื่อนไข: กดซ้ำหรือกดพร้อมกันมีผลครั้งเดียว
+    const error = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, payout.userId)
+      if (action === 'pay') {
+        const { unpaid } = await getReferralBalance(tx, payout.userId)
+        if (Number(payout.amount) > unpaid) return 'ยอดค่าคอมที่อนุมัติไม่พอสำหรับคำขอนี้'
+      }
+      const claim = await tx.payoutRequest.updateMany({
+        where: { id, status: { in: ['requested', 'processing'] } },
+        data:  action === 'pay'
+          ? { status: 'paid', paidAt: new Date(), adminNote: adminNote ?? null }
+          : { status: 'rejected', adminNote: adminNote ?? null },
       })
-    }
+      if (claim.count === 0) return 'สถานะไม่ถูกต้อง'
+      if (action === 'pay') await settleCommissions(tx, payout.userId)
+      return null
+    })
+    if (error) return NextResponse.json({ error }, { status: 409 })
 
     logAudit({
       actorId:    session.user.id,

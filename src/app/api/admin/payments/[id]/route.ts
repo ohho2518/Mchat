@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
-import { createCommissionAfterPayment } from '@/lib/commission'
+import { createCommission, flagCommissionRisk } from '@/lib/commission'
+import { fulfillPayment } from '@/lib/fulfillment'
 import { logAudit } from '@/lib/audit'
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL
@@ -19,55 +20,23 @@ export async function PATCH(
 
     const { id } = await params
 
-    const payment = await prisma.payment.findUnique({
-      where: { id },
-      select: { id: true, userId: true, plan: true, months: true, credits: true, status: true },
+    // รับรายการ ให้สิทธิ์ และสร้างค่าคอมในธุรกรรมเดียว: ล้มส่วนใด ทุกอย่างย้อนกลับและกดยืนยันใหม่ได้
+    const result = await prisma.$transaction(async (tx) => {
+      const payment = await fulfillPayment(tx, id, { from: 'pending' })
+      if (!payment) return null
+      const commission = payment.plan
+        ? await createCommission(tx, { id, userId: payment.userId, plan: payment.plan, months: payment.months })
+        : null
+      return { payment, commission }
     })
-    if (!payment) {
-      return NextResponse.json({ error: 'ไม่พบรายการชำระ' }, { status: 404 })
+    if (!result) {
+      const exists = await prisma.payment.findUnique({ where: { id }, select: { id: true } })
+      return exists
+        ? NextResponse.json({ error: 'รายการนี้ไม่ได้อยู่ในสถานะ pending' }, { status: 409 })
+        : NextResponse.json({ error: 'ไม่พบรายการชำระ' }, { status: 404 })
     }
-    if (payment.status !== 'pending') {
-      return NextResponse.json({ error: 'รายการนี้ไม่ได้อยู่ในสถานะ pending' }, { status: 409 })
-    }
-
-    let updatedPayment
-
-    if (payment.credits) {
-      // Credit purchase — เติม ocrCredits ให้ user
-      ;[updatedPayment] = await prisma.$transaction([
-        prisma.payment.update({
-          where: { id },
-          data:  { status: 'paid', paidAt: new Date() },
-        }),
-        prisma.user.update({
-          where: { id: payment.userId },
-          data:  { ocrCredits: { increment: payment.credits } },
-        }),
-      ])
-    } else {
-      // Plan purchase — อัปเกรด plan
-      const planExpiresAt = new Date()
-      planExpiresAt.setMonth(planExpiresAt.getMonth() + payment.months)
-
-      ;[updatedPayment] = await prisma.$transaction([
-        prisma.payment.update({
-          where: { id },
-          data:  { status: 'paid', paidAt: new Date() },
-        }),
-        prisma.user.update({
-          where: { id: payment.userId },
-          data:  { plan: payment.plan!, planExpiresAt },
-        }),
-      ])
-
-      // Create commission (plan purchase เท่านั้น)
-      createCommissionAfterPayment({
-        id:     payment.id,
-        userId: payment.userId,
-        plan:   payment.plan!,
-        months: payment.months,
-      }).catch((err) => console.error('Commission error:', err))
-    }
+    const { payment, commission } = result
+    if (commission) await flagCommissionRisk(commission)
 
     logAudit({
       actorId:    session.user.id,
@@ -81,7 +50,7 @@ export async function PATCH(
       ip: _req.headers.get('x-forwarded-for')?.split(',')[0]?.trim(),
     })
 
-    return NextResponse.json(updatedPayment)
+    return NextResponse.json(payment)
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
@@ -98,10 +67,14 @@ export async function DELETE(
     }
 
     const { id } = await params
-    await prisma.payment.update({
-      where: { id },
+    // ปฏิเสธได้เฉพาะรายการที่ยังรอ — รายการที่จ่ายแล้วให้สิทธิ์ไปแล้ว
+    const rejected = await prisma.payment.updateMany({
+      where: { id, status: 'pending' },
       data:  { status: 'failed' },
     })
+    if (rejected.count === 0) {
+      return NextResponse.json({ error: 'รายการนี้ไม่ได้อยู่ในสถานะ pending' }, { status: 409 })
+    }
 
     logAudit({
       actorId:    session.user.id,
