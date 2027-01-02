@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
+import { toCsv } from '@/lib/export/csv'
 
 export async function GET(req: Request) {
   try {
@@ -30,21 +31,17 @@ export async function GET(req: Request) {
     ])
 
     if (format === 'csv') {
-      const BOM = '﻿'
-      const header = 'วันที่,ประเภท,จำนวนเงิน,หมวดหมู่,รายละเอียด,วิธีชำระ,ชื่อคู่ค้า\n'
-      const rows = transactions.map(t =>
-        [
-          new Date(t.transactionDate).toLocaleDateString('th-TH'),
-          t.type,
-          t.amount,
-          t.category?.name ?? '',
-          `"${(t.description ?? '').replace(/"/g, '""')}"`,
-          t.paymentMethod ?? '',
-          t.holderName ?? '',
-        ].join(',')
-      ).join('\n')
+      const csv = toCsv(transactions.map(t => ({
+        'วันที่':      new Date(t.transactionDate).toLocaleDateString('th-TH'),
+        'ประเภท':     t.type,
+        'จำนวนเงิน':   Number(t.amount),
+        'หมวดหมู่':    t.category?.name ?? '',
+        'รายละเอียด':  t.description ?? '',
+        'วิธีชำระ':    t.paymentMethod ?? '',
+        'ชื่อคู่ค้า':    t.holderName ?? '',
+      })), ['วันที่', 'ประเภท', 'จำนวนเงิน', 'หมวดหมู่', 'รายละเอียด', 'วิธีชำระ', 'ชื่อคู่ค้า'])
 
-      return new Response(BOM + header + rows, {
+      return new Response(csv, {
         headers: {
           'Content-Type':        'text/csv; charset=utf-8',
           'Content-Disposition': `attachment; filename="mchat-export-${Date.now()}.csv"`,

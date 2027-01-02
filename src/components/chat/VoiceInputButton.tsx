@@ -12,20 +12,19 @@ interface VoiceInputButtonProps {
 export function VoiceInputButton({ onResult, disabled }: VoiceInputButtonProps) {
   const [supported, setSupported] = useState(false)
   const [listening, setListening] = useState(false)
-  const recRef      = useRef<any>(null)
+  const recRef      = useRef<SpeechRecognizer | null>(null)
   const activeRef   = useRef(false)   // user กำลัง record อยู่จริง
   const resultRef   = useRef('')
   const silenceRef  = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => {
-    const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition
-    setSupported(!!SR)
-    return () => { activeRef.current = false; clearSilence() }
-  }, [])
-
   const clearSilence = () => {
     if (silenceRef.current) clearTimeout(silenceRef.current)
   }
+
+  useEffect(() => {
+    setSupported(!!(window.SpeechRecognition ?? window.webkitSpeechRecognition))
+    return () => { activeRef.current = false; clearSilence() }
+  }, [])
 
   const resetSilenceTimer = () => {
     clearSilence()
@@ -36,7 +35,7 @@ export function VoiceInputButton({ onResult, disabled }: VoiceInputButtonProps) 
   }
 
   const startRec = () => {
-    const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition
+    const SR = window.SpeechRecognition ?? window.webkitSpeechRecognition
     if (!SR || !activeRef.current) return
 
     const rec = new SR()
@@ -45,7 +44,7 @@ export function VoiceInputButton({ onResult, disabled }: VoiceInputButtonProps) 
     rec.interimResults = false
     recRef.current = rec
 
-    rec.onresult = (e: any) => {
+    rec.onresult = (e) => {
       let text = ''
       for (let i = 0; i < e.results.length; i++) {
         if (e.results[i].isFinal) text += e.results[i][0].transcript
@@ -68,7 +67,7 @@ export function VoiceInputButton({ onResult, disabled }: VoiceInputButtonProps) 
       }
     }
 
-    rec.onerror = (e: any) => {
+    rec.onerror = (e) => {
       if (e.error === 'aborted') return
       if (activeRef.current) {
         setTimeout(() => startRec(), 300)

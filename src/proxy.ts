@@ -54,8 +54,8 @@ export default withAuth(
         // Public routes — no token required
         if (PUBLIC_PREFIXES.some(p => pathname.startsWith(p))) return true
 
-        // Everything else requires a valid session token
-        return !!token
+        // Everything else requires a valid session token (token ที่ถูกยกเลิกไม่มี userId)
+        return !!token?.userId
       },
     },
     pages: {

@@ -29,7 +29,7 @@ try {
   const password = randomBytes(18).toString('hex'), port = await freePort(), data = join(root, 'db')
   writeFileSync(join(root, 'pw'), password)
   sh(exe(bin, 'initdb'), ['-U', 'fixture', '-A', 'scram-sha-256', '--pwfile', join(root, 'pw'), '-D', data, '-E', 'UTF8', '--no-locale'], { stdio: 'ignore' })
-  sh(exe(bin, 'pg_ctl'), ['-D', data, '-w', '-l', join(root, 'pg.log'), '-o', `-p ${port} -h 127.0.0.1`, 'start'], { stdio: 'ignore' })
+  sh(exe(bin, 'pg_ctl'), ['-D', data, '-w', '-l', join(root, 'pg.log'), '-o', `-p ${port} -h 127.0.0.1${win ? '' : ` -k ${root}`}`, 'start'], { stdio: 'ignore' })
   started = true
   const url = `postgresql://fixture:${password}@127.0.0.1:${port}/postgres`
   const env = { ...process.env, DATABASE_URL: url + '?connection_limit=10', DIRECT_URL: url, STAGE1_THROWAWAY: '1' }

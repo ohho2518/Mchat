@@ -39,11 +39,11 @@ export function CashflowLineChart({ data, period }: Props) {
   }
 
   // คำนวณ cumulative balance
-  let cumulative = 0
-  const chartData = data.map((d) => {
-    cumulative += d.income - d.expense
-    return { ...d, label: xLabel(d.date, period), cumulative }
-  })
+  const chartData = data.reduce<(DailyCashflow & { label: string; cumulative: number })[]>((rows, d) => {
+    const cumulative = (rows.at(-1)?.cumulative ?? 0) + d.income - d.expense
+    rows.push({ ...d, label: xLabel(d.date, period), cumulative })
+    return rows
+  }, [])
 
   return (
     <ResponsiveContainer width="100%" height={180}>

@@ -87,6 +87,11 @@ const transaction = require(src('app/api/transactions/[id]/route.ts'))
 const transfers = require(src('app/api/transfers/route.ts'))
 const debts = require(src('app/api/debts/route.ts'))
 const debt = require(src('app/api/debts/[id]/route.ts'))
+const summary = require(src('app/api/dashboard/summary/route.ts'))
+const exportData = require(src('app/api/user/export/route.ts'))
+const { authOptions } = require(src('lib/auth.ts'))
+const { hashPassword } = require(src('lib/utils/password.ts')) as typeof import('../../src/lib/utils/password')
+const { checkRateLimit } = require(src('lib/ratelimit.ts')) as typeof import('../../src/lib/ratelimit')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const DAY = 86_400_000
@@ -465,4 +470,68 @@ test('F10 แผน Free สร้างหรือแก้โอน/หนี
   assert.equal((await as(pro, () => debt.PUT(post({ remainingAmount: 0 }), at(id))) as Response).status, 200)
   assert.equal((await (await as(u, () => debts.GET(new Request('https://fixture.invalid/api'))) as Response).json()).length, 1)
   assert.equal((await as(u, () => debt.DELETE(post(), at(id))) as Response).status, 200)
+})
+
+test('F13 ตัวจำกัดคำขอนับถูกเมื่อส่งพร้อมกัน และเริ่มรอบใหม่ได้', async () => {
+  const hit = (n: number, max: number) => Promise.all(Array.from({ length: n }, () => checkRateLimit('fixture', max, 60_000)))
+  assert.equal((await hit(12, 5)).filter(Boolean).length, 5)
+  await prisma.rateLimit.updateMany({ data: { resetAt: new Date(Date.now() - 1) } })
+  assert.equal((await hit(12, 5)).filter(Boolean).length, 5)
+})
+
+const login = (email: string, password: string, ip: string) =>
+  authOptions.providers[0].options.authorize({ email, password }, { headers: { 'x-forwarded-for': ip } })
+
+test('F13 ลองรหัสผ่านผิดเกินกำหนดถูกหยุด และเข้าสู่ระบบถูกล้างตัวนับ', async () => {
+  const u = await newUser({ passwordHash: await hashPassword('correct-password') })
+  for (let i = 0; i < 9; i++) assert.equal(await login(u.email, 'wrong', '192.0.2.1'), null)
+  assert.equal((await login(u.email, 'correct-password', '192.0.2.1')).id, u.id)
+  for (let i = 0; i < 10; i++) assert.equal(await login(u.email.toUpperCase(), 'wrong', '192.0.2.1'), null)
+  await assert.rejects(login(u.email, 'correct-password', '192.0.2.1'), /TOO_MANY_ATTEMPTS/)
+  assert.equal((await login(u.email, 'correct-password', '192.0.2.2')).id, u.id)   // เจ้าของจากเครื่องอื่นยังเข้าได้
+})
+
+test('F13 เปลี่ยนรหัสผ่านแล้ว session เดิมใช้ไม่ได้ session ใหม่ใช้ได้', async () => {
+  const u = await newUser({ passwordHash: await hashPassword('old-password') })
+  const jwt = (token: object, user?: object) => authOptions.callbacks.jwt({ token, user })
+  const stale = (t: object) => jwt({ ...t, planSyncedAt: 0 })
+  const before = await jwt({}, await login(u.email, 'old-password', '192.0.2.3'))
+  const legacy = await stale({ userId: u.id, plan: 'free' })   // token ที่ออกก่อนรุ่นนี้
+  assert.equal((await stale(before)).userId, u.id)
+  assert.equal(legacy.userId, u.id)
+  await prisma.user.update({ where: { id: u.id }, data: { passwordHash: await hashPassword('new-password') } })
+  for (const t of [before, legacy]) {
+    const revoked = await stale(t)
+    assert.equal(revoked.userId, undefined)
+    assert.equal((await authOptions.callbacks.session({ session: { user: {} }, token: revoked })).user.id, undefined)
+  }
+  assert.equal((await stale(await jwt({}, await login(u.email, 'new-password', '192.0.2.3')))).userId, u.id)
+})
+
+test('F14 CSV คงจำนวนคอลัมน์ และไม่ให้ข้อความกลายเป็นสูตร', async () => {
+  const u = await newUser()
+  const at1 = new Date('2027-01-02')
+  await prisma.transaction.create({ data: { ...TXN, transactionDate: at1, userId: u.id, description: 'a,"b"\nc', holderName: '=HYPERLINK("x"),ร้าน' } })
+  const res: Response = await as(u, () => exportData.GET(new Request('https://fixture.invalid/api?format=csv')))
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf])
+  const { parse } = await import('papaparse').then((m) => m.default ?? m)
+  const [head, row] = parse<string[]>(new TextDecoder().decode(bytes)).data
+  assert.equal(head.length, 7)
+  assert.deepEqual(row.slice(1), ['expense', '100', '', 'a,"b"\nc', '', `'=HYPERLINK("x"),ร้าน`])
+  const empty: Response = await as(await newUser(), () => exportData.GET(new Request('https://fixture.invalid/api?format=csv')))
+  assert.match(await empty.text(), /^วันที่,ประเภท,จำนวนเงิน/)
+})
+
+test('F16 สรุปยอดเปลี่ยนทันทีหลังเพิ่ม แก้ และลบ', async () => {
+  const u = await newUser()
+  const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10)
+  const spent = async () => (await (await as(u, () => summary.GET()) as Response).json()).expenseToday
+  assert.equal(await spent(), 0)
+  const { id } = await (await as(u, () => transactions.POST(post({ ...TXN, transactionDate: today }))) as Response).json()
+  assert.equal(await spent(), 100)
+  await as(u, () => transaction.PUT(post({ amount: 250 }), at(id)))
+  assert.equal(await spent(), 250)
+  await as(u, () => transaction.DELETE(post(), at(id)))
+  assert.equal(await spent(), 0)
 })
