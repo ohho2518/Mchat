@@ -1,5 +1,34 @@
 # PROJECT_STATUS.md
 
+**App Version:** 1.3.0 · **Stage:** on-sale (เปิดขาย 20 ก.ค. 2569) · **Type:** product
+
+## 📐 โปรโตคอลกลางที่ทำตามแล้ว
+- PROTOCOL-004 · 1.0.1 · 2026-12-17 · TODO.md เป็นแผนหลักหลังเปิดขาย (อยู่ใน branch `tf/taxflow-tf1-tf4`)
+- PROTOCOL-007 · 1.2.0 · 2027-01-02 · เลขจริงอยู่ที่ package.json · แอปของเราเอง เปิดขายหลัง 1 ก.ค. 2569 → รอบเลขหน้าแรก ม.ค. 2571
+- รอตรวจ 001/002/005/006 ก่อนแก้ระบบเชิงพาณิชย์ ส่วน 003 เมื่อมีงาน LINE Login
+
+## 📦 ประวัติเวอร์ชัน (Version History)
+
+### 1.3.0 — 2027-01-02 · MINOR · on-sale
+- **เหตุผลที่ขึ้นเลข:** PROTOCOL-007 §2.1 MINOR ข้อ "เชื่อมระบบภายนอกใหม่" (Claude Haiku 5.5 อ่านสลิป) · รวมการแก้บั๊กสมัครสมาชิกซึ่งเข้าเกณฑ์ PATCH ไว้ในรุ่นเดียวกัน
+- **สิ่งที่เปลี่ยน:**
+  - อ่านสลิปด้วย Claude Haiku 5.5 ก่อน ถ้าล้มจึงใช้ gpt-4o-mini (OpenAI ปิดรุ่นนี้ 2027-01-14)
+  - สมัครสมาชิกและเปลี่ยนรหัสผ่านได้ (เดิมตอบ HTTP 500)
+  - สลิปโอนระหว่างบัญชีตัวเองถูกตรวจก่อนกฎรายรับ
+  - นโยบายความเป็นส่วนตัวระบุชื่อ Anthropic และ OpenAI (Version 2027-01)
+  - log บอกผู้ให้บริการ OCR ที่ตอบและสาเหตุเมื่อสลับตัว · หน้าตั้งค่าแสดงเลขเวอร์ชันจริง
+- **ส่วนที่แก้:** `src/lib/ocr/` · `src/app/api/parser/ocr/route.ts` · `src/lib/utils/password.ts` (`maxmem` 80 MiB) · `src/app/api/auth/register/route.ts` · `src/app/privacy-policy/page.tsx` · `src/app/settings/page.tsx` · dependency `@anthropic-ai/sdk` · env `OCR_PROVIDERS`, `ANTHROPIC_API_KEY`
+- **ฐานข้อมูล:** ไม่มี migration · ย้อนกลับได้ด้วยการ deploy รุ่นก่อน หรือตั้ง `OCR_PROVIDERS=openai` (ใช้ได้ถึง 2027-01-14)
+- **ผลกระทบ:** ภาพสลิปและชื่อบัญชีถูกส่งไป Anthropic · ผู้ใช้เดิมยังมีบันทึกความยินยอมเป็น Version 2026-06 และยังไม่ได้แจ้งการเปลี่ยนนโยบาย · รหัสผ่านและราคาเดิมไม่เปลี่ยน
+- **ทดสอบ:** OCR 21/21 · parser 44/44 · password 2/2 · tsc · build · production 2027-01-02: อ่านสลิปจริงจาก Android ด้วย `claude-haiku-5-5` ใน 2.2 วินาที (ยืนยันจาก log) และล็อกอินได้ · **ยังไม่ได้ทดสอบ:** สมัครสมาชิกใหม่และเปลี่ยนรหัสผ่านบน production · ความถูกต้องกับสลิปจริงครบ 3 แบบ (รายรับ รายจ่าย โอนระหว่างบัญชีตัวเอง)
+- **Deploy:** Vercel production 2027-01-02 · PR #4 `1acd82a` · PR #3 `10a04af` · PR #5 `b583386` · tag `v1.3.0` ที่ commit merge ของ PR รุ่นนี้
+- **ผู้ทำ / ผู้อนุมัติ:** Claude / เจ้าของโครงการ
+
+### 1.2.0 — 2026-06-08 · on-sale ตั้งแต่ 2026-07-20
+- ปรับเข้ากติกา PROTOCOL-007 โดยคงเลขเดิมตาม package.json · รายละเอียดอยู่ใน CHANGELOG.md หัวข้อ 2026-06-08 ถึง 2026-07-20 (ก่อนมีกติกานี้ จึงไม่ได้ขึ้นเลขแยก)
+
+---
+
 ## 🚀 STATUS: GO-LIVE — PRODUCTION · ON SALE (2026-07-20)
 
 **MChat เปิดรับเงินจริงแล้ว** — Stripe LIVE mode ทำงานครบ (บัตร + PromptPay + auto-renew) ยืนยันด้วยการชำระจริง ฿99 ผ่านตลอด flow (checkout → webhook 200 → fulfill → เปิดแผน)
@@ -8,7 +37,7 @@
 
 ## Last Updated
 
-2027-01-02 — แก้สมัครสมาชิก/เปลี่ยนรหัสผ่านตอบ 500 (branch `fix/signup-scrypt-maxmem` ยังไม่ merge/deploy): scrypt N=65536 ต้องใช้ 64 MiB แต่ Node ให้ค่าเริ่มต้น 32 MiB จึงตั้ง `maxmem` 80 MiB ใน `src/lib/utils/password.ts` · แยกจาก commit `2746a05` ใน PR #2 · ทดสอบ `node --test tests/tf0/password.test.mjs` · เข้าเกณฑ์ PATCH ตาม PROTOCOL-007 ให้ขึ้นเลข 1.2.1 ตอนปล่อย
+2027-01-02 — ออกรุ่น 1.3.0: อ่านสลิปด้วย Claude Haiku 5.5, แก้สมัครสมาชิก/เปลี่ยนรหัสผ่าน, log ผู้ให้บริการ OCR · รายละเอียดและสิ่งที่ยังไม่ได้ทดสอบอยู่ในประวัติเวอร์ชันด้านบน
 
 2026-07-20 — 🚀 GO-LIVE / Production On Sale (Stripe live + auto-renew)
 
@@ -225,6 +254,10 @@ Stripe account ใช้ร่วมกับ d_PDFx (`dPRO ai INNOTECH`) — ke
 ---
 
 ## Next Tasks
+
+### ⏰ มีกำหนดวัน
+- **หลัง 2027-01-14** — เปลี่ยน `OCR_PROVIDERS` ใน Vercel เป็น `haiku` เพราะ gpt-4o-mini ปิดแล้ว (จากนั้นไม่มีตัวสำรอง)
+- **ก่อน 2027-12-31** — เปลี่ยน `ANTHROPIC_API_KEY` ใน Vercel คีย์ปัจจุบันหมดอายุวันนั้น
 
 > Sprint S01–S13 เขียนโค้ดครบแล้วทั้งหมด — ที่เหลือคือ **ตั้งค่าใน Dashboard + QA** (ไม่ใช่งานโค้ด)
 
