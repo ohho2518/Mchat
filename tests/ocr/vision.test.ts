@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { readImage, providerChain, VisionError } from '../../src/lib/ocr/vision'
 import { costUsd, priceKey } from '../../src/lib/ocr/prices'
 
-type Mode = 'ok' | 'fail' | 'refusal' | 'bad-image'
+type Mode = 'ok' | 'fail' | 'refusal' | 'bad-image' | 'bad-key' | 'hang'
 const mode: Record<string, Mode> = {}
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const seen: { provider: string; headers: http.IncomingHttpHeaders; body: any }[] = []
@@ -29,6 +29,8 @@ const server = http.createServer((req, res) => {
     seen.push({ provider, headers: req.headers, body })
     const m = mode[provider] ?? 'ok'
     if (m === 'fail') return send(res, 500, { error: { type: 'server_error', message: 'x' } })
+    if (m === 'bad-key') return send(res, 401, { error: { type: 'authentication_error', message: 'SECRET-DETAIL' } })
+    if (m === 'hang') return
     if (m === 'bad-image') return send(res, 400, { error: { type: 'invalid_request_error', message: 'bad image' } })
     if (provider === 'openai') {
       return send(res, 200, {
@@ -52,6 +54,12 @@ const server = http.createServer((req, res) => {
   })
 })
 
+// Log lines written by readImage, with the timing removed.
+const logs: string[] = []
+for (const level of ['info', 'warn'] as const) {
+  console[level] = (...a: unknown[]) => { logs.push(`${level} ${a.join(' ').replace(/ ms=\d+$/, '')}`) }
+}
+
 let failures = 0
 function check(name: string, ok: boolean, detail = '') {
   if (ok) console.log(`PASS ${name}`)
@@ -61,11 +69,12 @@ const set = (o: Record<string, Mode> = {}) => {
   for (const k of Object.keys(mode)) delete mode[k]
   Object.assign(mode, o)
   seen.length = 0
+  logs.length = 0
 }
 // Same request the slip route sends (src/app/api/parser/ocr/route.ts).
-const slip = (providers: string) => readImage({
+const slip = (providers: string, timeoutMs = 5000) => readImage({
   providers: providerChain(providers), prompt: 'p', image: 'aGk=', mime: 'image/jpeg',
-  detail: 'auto', maxTokens: 200, timeoutMs: 5000,
+  detail: 'auto', maxTokens: 200, timeoutMs,
 })
 async function error(p: Promise<unknown>): Promise<VisionError | null> {
   try { await p; return null } catch (e) { return e as VisionError }
@@ -98,6 +107,8 @@ async function main() {
   r = await slip('haiku,openai')
   const h = seen[0]
   check('haiku answers first', r.model === 'claude-haiku-5-5' && seen.length === 1 && r.text === ANSWER)
+  check('log: one line naming the provider that answered',
+    logs.join('|') === 'info [OCR] served provider=haiku model=claude-haiku-5-5', logs.join('|'))
   check('haiku request: thinking adaptive + effort low, max 4096, no fallbacks, no format',
     h.body.thinking?.type === 'adaptive' && h.body.output_config?.effort === 'low' && !h.body.output_config?.format &&
     h.body.max_tokens === 4096 && h.body.fallbacks === undefined &&
@@ -112,6 +123,21 @@ async function main() {
   set({ haiku: 'fail' })
   r = await slip('haiku,openai')
   check('haiku 500 → openai answers', seen.map((s) => s.provider).join() === 'haiku,openai' && r.text === ANSWER)
+
+  // A hand-over is logged with its cause, and nothing the provider, the image or the prompt said.
+  set({ haiku: 'bad-key' })
+  r = await slip('haiku,openai')
+  check('log: bad key → warning with http-401, then the provider that answered',
+    logs.join('|') === 'warn [OCR] failed provider=haiku model=claude-haiku-5-5 reason=http-401|' +
+      'info [OCR] served provider=openai model=gpt-4o-mini-2024-07-18', logs.join('|'))
+  set({ haiku: 'refusal' })
+  await slip('haiku,openai')
+  check('log: refusal named', logs[0]?.endsWith('reason=refusal'), logs.join('|'))
+  for (const p of ['haiku', 'openai']) {
+    set({ [p]: 'hang' })
+    const t = await error(slip(p, 1200))
+    check(`log: ${p} timeout named`, t?.kind === 'provider' && logs[0]?.endsWith('reason=timeout'), logs.join('|'))
+  }
 
   // Sonnet 5.5 keeps thinking off and the server-side fallback.
   set()
@@ -131,7 +157,8 @@ async function main() {
   delete process.env.ANTHROPIC_API_KEY
   set()
   r = await slip('haiku,openai')
-  check('haiku without a key is skipped → openai', seen.map((s) => s.provider).join() === 'openai')
+  check('haiku without a key is skipped → openai, and the log says so',
+    seen.map((s) => s.provider).join() === 'openai' && logs[0] === 'warn [OCR] skipped provider=haiku reason=no-key', logs.join('|'))
   delete process.env.OPENAI_API_KEY
   e = await error(slip('haiku,openai'))
   check('no keys → configuration, no call', e instanceof VisionError && e.kind === 'configuration' && seen.length === 1)
@@ -148,6 +175,7 @@ async function main() {
     costUsd('claude-haiku-5-5', '2026-12-19', 1e6, 1e6) === 0.6)
 
   server.close()
+  server.closeAllConnections()
   console.log(failures ? `\n${failures} FAILED` : '\nALL PASS')
   process.exitCode = failures ? 1 : 0
 }
