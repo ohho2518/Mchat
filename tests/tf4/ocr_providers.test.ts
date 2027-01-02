@@ -155,14 +155,14 @@ async function main() {
   check('gemini request: key header, schema, thinking low',
     g.headers['x-goog-api-key'] === 'g-fixture' && g.path === '/v1beta/models/gemini-3.6-flash:generateContent' &&
     g.body.generationConfig.responseJsonSchema?.required?.length === 7 && g.body.generationConfig.thinkingConfig.thinkingLevel === 'low')
-  check('gemini cost: thinking billed as output (2000 x 0.75 + 100 x 3.75 = 1875)',
-    r.usage.input === 2000 && r.usage.output === 100 && r.usage.costMicros === 1875, JSON.stringify(r.usage))
+  check('gemini cost: thinking billed as output (2000 x 1.5 + 100 x 7.5 = 3750, price from 2027-01-01)',
+    r.usage.input === 2000 && r.usage.output === 100 && r.usage.costMicros === 3750, JSON.stringify(r.usage))
 
   // 3. Claude refuses → Gemini; refusal tokens still counted
   set({ claude: 'refusal' })
   r = await readTaxDocument(IMG, 'image/png')
   check('claude refusal → gemini, refusal tokens counted',
-    r.model === 'gemini-3.6-flash' && r.usage.input === 5000 && r.usage.costMicros === 6500 + 1875, JSON.stringify(r.usage))
+    r.model === 'gemini-3.6-flash' && r.usage.input === 5000 && r.usage.costMicros === 6500 + 3750, JSON.stringify(r.usage))
 
   // 4. Bad image on one provider → next provider still tries
   set({ claude: 'bad-image' })
@@ -222,7 +222,7 @@ async function main() {
   set({ claude: 'refusal' }, { claude: 'claude-sonnet-5', gemini: 'gemini-3.6-flash' })
   r = await readTaxDocument(IMG, 'image/png')
   check('fallback refusal priced at claude-sonnet-5, then gemini priced, recorded as served',
-    r.model === 'gemini-3.6-flash' && r.usage.input === 5000 && r.usage.costMicros === 6500 + 1875 && !r.usage.unpriced,
+    r.model === 'gemini-3.6-flash' && r.usage.input === 5000 && r.usage.costMicros === 6500 + 3750 && !r.usage.unpriced,
     JSON.stringify(r))
   // An unverified snapshot name still reads the document; only the cost is marked incomplete.
   set({ claude: 'refusal' }, { claude: 'claude-sonnet-5', gemini: 'gemini-3.6-flash-001' })
