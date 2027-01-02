@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db/prisma'
-import { PLAN_LIMITS, getThaiMonth } from '@/lib/features'
+import { PLAN_LIMITS, TAX_OCR_CREDIT_COST, getThaiMonth } from '@/lib/features'
 import type { Plan } from '@/lib/features'
 
 export async function GET() {
@@ -19,7 +19,7 @@ export async function GET() {
     const [quota, user] = await Promise.all([
       prisma.usageQuota.findUnique({
         where:  { userId_month: { userId: session.user.id, month } },
-        select: { ocrCount: true },
+        select: { ocrCount: true, taxOcrCount: true },
       }),
       prisma.user.findUnique({
         where:  { id: session.user.id },
@@ -33,6 +33,10 @@ export async function GET() {
       ocrCount:      quota?.ocrCount  ?? 0,
       ocrLimit,
       ocrCredits:    user?.ocrCredits ?? 0,
+      // OCR เอกสารภาษี: โควต้าแยกจากสลิป เกินแล้วหักเครดิตครั้งละ taxOcrCreditCost
+      taxOcrCount:   quota?.taxOcrCount ?? 0,
+      taxOcrLimit:   PLAN_LIMITS[plan].taxOcrPerMonth,
+      taxOcrCreditCost: TAX_OCR_CREDIT_COST,
       emailVerified: !!user?.emailVerified,
     })
   } catch {

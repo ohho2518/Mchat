@@ -30,32 +30,24 @@ function toDateInput(dateStr: string): string {
   catch { return format(new Date(), 'yyyy-MM-dd') }
 }
 
-export function TransactionForm({ transaction, onClose, onSave }: TransactionFormProps) {
-  const [type,     setType]     = useState<TransactionType>('expense')
-  const [amount,   setAmount]   = useState('')
-  const [date,     setDate]     = useState('')
-  const [catId,    setCatId]    = useState('')
-  const [desc,     setDesc]     = useState('')
-  const [method,   setMethod]   = useState<PaymentMethod>('unknown')
+export function TransactionForm(props: TransactionFormProps) {
+  if (!props.transaction) return null
+  return <TransactionEditor key={props.transaction.id} {...props} transaction={props.transaction} />
+}
+
+function TransactionEditor({ transaction, onClose, onSave }: TransactionFormProps & { transaction: Transaction }) {
+  const [type, setType] = useState<TransactionType>(transaction.type)
+  const [amount, setAmount] = useState(String(Number(transaction.amount)))
+  const [date, setDate] = useState(toDateInput(String(transaction.transactionDate)))
+  const [catId, setCatId] = useState(transaction.categoryId ?? '')
+  const [desc, setDesc] = useState(transaction.description ?? '')
+  const [method, setMethod] = useState<PaymentMethod>(transaction.paymentMethod ?? 'unknown')
   const [cats,     setCats]     = useState<Category[]>([])
   const [saving,   setSaving]   = useState(false)
   const [err,      setErr]      = useState<string | null>(null)
 
-  // Populate form when transaction changes
-  useEffect(() => {
-    if (!transaction) return
-    setType(transaction.type as TransactionType)
-    setAmount(String(Number(transaction.amount)))
-    setDate(toDateInput(String(transaction.transactionDate)))
-    setCatId(transaction.categoryId ?? '')
-    setDesc(transaction.description ?? '')
-    setMethod((transaction.paymentMethod as PaymentMethod) ?? 'unknown')
-    setErr(null)
-  }, [transaction])
-
   // Fetch categories for dropdown
   useEffect(() => {
-    if (!transaction) return
     fetch('/api/categories')
       .then((r) => r.json())
       .then((data: Category[]) => setCats(data))
@@ -65,7 +57,6 @@ export function TransactionForm({ transaction, onClose, onSave }: TransactionFor
   const filteredCats = cats.filter((c) => c.type === type)
 
   const handleSave = async () => {
-    if (!transaction) return
     const n = parseFloat(amount)
     if (isNaN(n) || n <= 0) { setErr('กรุณาระบุจำนวนเงินที่ถูกต้อง'); return }
     if (!date) { setErr('กรุณาเลือกวันที่'); return }
@@ -89,13 +80,13 @@ export function TransactionForm({ transaction, onClose, onSave }: TransactionFor
   }
 
   return (
-    <Modal open={!!transaction} onClose={onClose} title="แก้ไขรายการ">
+    <Modal open onClose={onClose} title="แก้ไขรายการ">
       <div className="space-y-3">
         {/* Type */}
         <div>
           <label className="text-sm font-medium text-gray-700 mb-1.5 block">ประเภท</label>
           <div className="grid grid-cols-4 gap-1.5">
-            {TYPE_OPTS.map((opt) => (
+            {TYPE_OPTS.filter((opt) => opt.value !== 'transfer' || transaction.type === 'transfer').map((opt) => (
               <button
                 key={opt.value}
                 type="button"

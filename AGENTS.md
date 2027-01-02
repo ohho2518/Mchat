@@ -30,16 +30,21 @@ Your job: develop, maintain, debug, refactor, document, and improve this project
 <!-- CANON-POINTER:START — สร้างโดย new-project-studio · แก้ต้นฉบับที่ 6_KM\d_InnoHub\_CANON\POINTER_BLOCK.md -->
 ## 📌 เอกสารกลาง (Canon) — อ่านจากต้นฉบับ ห้ามคัดลอกมาไว้ในโปรเจกต์นี้
 
-ไฟล์ด้านล่างมี **ต้นฉบับเดียวของทั้ง Dev_Proj** อยู่ที่ `D:\Dev_Proj\6_KM\d_InnoHub\_CANON\`
+ไฟล์ด้านล่างมี **ต้นฉบับเดียวของทั้ง Dev_Proj** อยู่ที่ `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\`
 ถ้าต้องใช้ ให้เปิดอ่านจาก path นั้นตรงๆ — **ห้ามสร้างสำเนาไว้ในโปรเจกต์นี้**
 
 | ต้องรู้เรื่อง | เปิดไฟล์นี้ |
 |---|---|
-| กฎความปลอดภัยตอนแก้โค้ด / ฐานข้อมูล / UI | `D:\Dev_Proj\6_KM\d_InnoHub\_CANON\WORKING_RULES.md` |
-| สภาพแวดล้อมเครื่องที่ใช้พัฒนา | `D:\Dev_Proj\6_KM\d_InnoHub\_CANON\ENVIRONMENT.md` |
-| ตัวเลข / ชื่อลูกค้า / อีเมล ที่ใช้ในเอกสารส่งออก | `D:\Dev_Proj\6_KM\d_InnoHub\_CANON\CANONICAL_FACTS.md` |
-| พรอมป์ต์มาตรฐาน (สร้างเอกสาร / วิเคราะห์ระบบเดิม) | `D:\Dev_Proj\6_KM\d_InnoHub\_CANON\prompts\` |
-| กติกาของคลังกลางเอง | `D:\Dev_Proj\6_KM\d_InnoHub\_CANON\README.md` |
+| กฎความปลอดภัยตอนแก้โค้ด / ฐานข้อมูล / UI | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\WORKING_RULES.md` |
+| สภาพแวดล้อมเครื่องที่ใช้พัฒนา | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\ENVIRONMENT.md` |
+| ตัวเลข / ชื่อลูกค้า / อีเมล ที่ใช้ในเอกสารส่งออก | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\CANONICAL_FACTS.md` |
+| **พอร์ตของบริการใน eco + กติกา bind** (ก่อนจองพอร์ตใหม่ทุกครั้ง) | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\SERVICE_PORTS.md` |
+| **กติกาสองเครื่อง Dev/Runtime** (ก่อน commit · ก่อนแตะ `.env` · ก่อนตั้ง service) | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\MACHINE_ROLES.md` |
+| พรอมป์ต์มาตรฐาน (สร้างเอกสาร / วิเคราะห์ระบบเดิม) | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\prompts\` |
+| **มาตรฐานกลาง Code & Doc** — LINE Login (PROTOCOL-003) · สมาชิก/ชำระเงิน · Affiliate · Handoff (เปิดก่อนทำระบบ login / สมาชิก / affiliate ทุกครั้ง) | `Z:\Dev_Proj\0_CORE\CENTER._Protocol\README.md` |
+| กติกาของคลังกลางเอง | `Z:\Dev_Proj\6_KM\d_InnoHub\_CANON\README.md` |
+
+**ก่อนเริ่มงานทุกครั้ง:** เปิด `Z:\Dev_Proj\0_CORE\CENTER._Protocol\README.md` ตรวจว่ามีโปรโตคอลกลางใหม่/เวอร์ชันใหม่ที่โครงการนี้ยังไม่ทำตาม แล้วบันทึกใน PROJECT_STATUS หัวข้อ `📐 โปรโตคอลกลางที่ทำตามแล้ว` (บล็อกเต็ม: `0_CORE\CENTER._Protocol\POINTER_BLOCK_CENTER.md`)
 
 **กฎเหล็ก 3 ข้อ**
 
@@ -47,6 +52,18 @@ Your job: develop, maintain, debug, refactor, document, and improve this project
 2. เจอข้อมูลผิด → ไปแก้ที่ `_CANON/` **ห้ามแก้เฉพาะที่นี่**
 3. **ห้ามก๊อบไฟล์ canon กลับเข้ามาในโปรเจกต์นี้** ไม่ว่าด้วยเหตุผลใด
 <!-- CANON-POINTER:END -->
+
+<!-- CENTER-PROTOCOL-POINTER:START — ต้นฉบับ 0_CORE\CENTER._Protocol\POINTER_BLOCK_CENTER.md · ห้ามแก้เฉพาะในโครงการนี้ -->
+## 📐 มาตรฐานกลาง (CENTER._Protocol) — ต้องตรวจทุกครั้งก่อนเริ่มงาน
+
+ทุก session ที่ทำงานในโครงการนี้ **ต้องเปิด `Z:\Dev_Proj\0_CORE\CENTER._Protocol\README.md` ก่อนเริ่มงาน** แล้วทำให้โครงการนี้ตรงกับโปรโตคอลกลางล่าสุด
+
+1. **เทียบ** ตารางใน README กับหัวข้อ `## 📐 โปรโตคอลกลางที่ทำตามแล้ว` ใน `PROJECT_STATUS.md` ของโครงการนี้
+2. **มีโปรโตคอลใหม่ หรือขึ้นเวอร์ชันใหม่** ที่เกี่ยวกับโครงการนี้ → อ่านจากต้นฉบับ แล้วปรับโครงการให้ตรง (หรือบันทึกเหตุผลถ้ายกเว้น)
+3. **บันทึก** ในหัวข้อนั้นของ PROJECT_STATUS: `PROTOCOL-xxx · เวอร์ชันที่ทำตาม · วันที่ · หมายเหตุ/ข้อยกเว้น` (ยังไม่มีหัวข้อ → สร้าง)
+4. งานที่ต้องเปิดโปรโตคอลก่อนเสมอ: รับเงิน/QR → 005 · 006 · LINE Login → 003 · สมาชิก/สิทธิ์หลังจ่าย → 001 · Affiliate → 002 · วางแผน/ส่งงาน → 004 · **ขึ้นเลขเวอร์ชัน/ปล่อยงาน → 007**
+5. อ่านจากต้นฉบับเท่านั้น — **ห้ามคัดลอกเอกสารโปรโตคอลมาไว้ในโครงการ** · เจอข้อผิดในโปรโตคอล → แก้ที่ต้นฉบับ (สำรองก่อน)
+<!-- CENTER-PROTOCOL-POINTER:END -->
 
 ---
 
@@ -136,6 +153,10 @@ API_KEY=required, secret, do not commit
 ---
 
 ## 8. Architecture Notes
+
+- TF1.3: PostgreSQL trigger taxflow_change จำเป็นสำหรับคิวแม้ใช้ db push ดู docs/plan/TF1-Transaction-Sync.md ก่อนเปลี่ยนเส้นทางบันทึกเงิน
+
+- TF1: MChat เป็นเจ้าของ session และ TaxFlowConnection ส่วน TaxFlow เป็นเจ้าของพื้นที่ภาษี ดู docs/plan/TF1-Workspace.md และ tests/tf0/staging/README.md ก่อนแก้การเชื่อม
 
 <!-- Fill after inspection -->
 

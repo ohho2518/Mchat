@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { ChatInput, ChatMessage, DateContextBar, ParsedTransactionCard } from '@/components/chat'
+import { TransferForm } from '@/components/transfers'
 import { TransactionForm } from '@/components/transactions'
 import { Spinner } from '@/components/ui'
 import type { ParsedTransaction, Transaction } from '@/types/transaction'
@@ -39,6 +40,9 @@ export default function ChatPage() {
   ])
   const [parsing,     setParsing]     = useState(false)
   const [saving,      setSaving]      = useState<string | null>(null)
+  const [transfer, setTransfer] = useState<{
+    msgId: string; amount: number | null; transferDate: string; description: string
+  } | null>(null)
   const [contextDate, setContextDate] = useState(todayStr)
   const [editTarget,  setEditTarget]  = useState<Transaction | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -83,6 +87,18 @@ export default function ChatPage() {
 
   // ─── Confirm ──────────────────────────────────────────────────────────────
   const handleConfirm = async (msgId: string, parsed: ParsedTransaction, holderName?: string | null) => {
+    if (parsed.type === 'transfer') {
+      if (!PLAN_LIMITS[session?.user?.plan ?? 'free'].transfers) {
+        router.push('/transfers')
+        return
+      }
+      setTransfer({
+        msgId, amount: parsed.amount,
+        transferDate: contextDate !== todayStr() ? contextDate : parsed.transactionDate ?? contextDate,
+        description: (parsed.description || parsed.rawText).slice(0, 200),
+      })
+      return
+    }
     setSaving(msgId)
     try {
       // Use contextDate when it's not today, OR when parser found no date
@@ -239,6 +255,32 @@ export default function ChatPage() {
           id: uid(), role: 'system', text: msg, variant: 'error',
         }])}
       />
+
+      {transfer && (
+        <TransferForm
+          open
+          initial={transfer}
+          onClose={() => setTransfer(null)}
+          onSave={async (data) => {
+            const res = await fetch('/api/transfers', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(data),
+            })
+            if (!res.ok) throw new Error('บันทึกการโอนไม่สำเร็จ กรุณาตรวจสอบบัญชี')
+            setMessages((prev) => prev.map((m) =>
+              m.role === 'parsed' && m.id === transfer.msgId
+                ? { ...m, status: 'confirmed' as const, parsed: {
+                    ...m.parsed, amount: data.amount, transactionDate: data.transferDate,
+                    description: data.description ?? '',
+                  } }
+                : m
+            ))
+            trackEvent('transaction_saved', { type: 'transfer', amount: data.amount })
+            router.refresh()
+          }}
+        />
+      )}
 
       {/* Edit modal */}
       <TransactionForm

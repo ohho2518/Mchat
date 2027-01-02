@@ -1,3 +1,4 @@
+import { scheduleTaxSync } from '@/lib/taxSync'
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
@@ -29,6 +30,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
     }
 
+    if (parsed.data.type === 'transfer' && existing.type !== 'transfer') {
+      return NextResponse.json({ error: 'กรุณาสร้างรายการผ่านเมนูโอนเงิน' }, { status: 400 })
+    }
+
     const { transactionDate, ...rest } = parsed.data
 
     const updated = await prisma.transaction.update({
@@ -40,6 +45,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       include: { category: true },
     })
 
+    scheduleTaxSync(session.user.id)
     return NextResponse.json(updated)
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -64,6 +70,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
       data: { status: 'deleted' },
     })
 
+    scheduleTaxSync(session.user.id)
     return NextResponse.json({ success: true })
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

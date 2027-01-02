@@ -90,7 +90,8 @@ payable             — เจ้าหนี้การค้า
 | id | String (uuid) | PK |
 | userId | String | FK User |
 | month | String | format YYYY-MM (Thai timezone UTC+7) |
-| ocrCount | Int | นับ OCR ต่อเดือน |
+| ocrCount | Int | นับ OCR สลิปต่อเดือน |
+| taxOcrCount | Int | นับ OCR เอกสารภาษี (TaxOcrJob) ต่อเดือน แยกจากสลิป (TF4) |
 | updatedAt | DateTime | |
 
 Unique: `(userId, month)`

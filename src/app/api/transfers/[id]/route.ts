@@ -1,3 +1,4 @@
+import { scheduleTaxSync } from '@/lib/taxSync'
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
@@ -29,6 +30,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
       await tx.transfer.delete({ where: { id } })
     })
 
+    scheduleTaxSync(session.user.id)
     return NextResponse.json({ success: true })
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

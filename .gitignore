@@ -40,3 +40,24 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 tests/e2e/.auth/
+
+# Local backups, logs and caches (not source)
+BackUp/
+*.log
+__pycache__/
+
+# Local credentials note — never commit
+MChat.txt
+
+# Internal business docs and large binaries — kept locally, not in git
+docs/MChat Security & PDPA Policy.docx
+docs/MChat Security & PDPA Policy.docx.md
+docs/MChat_PROJECT_Comision Payment.md
+docs/MChat_Cost_Analysis.xlsx
+docs/MChat_Cost_Dashboard_Standalone.html
+docs/mchat_cost_dashboard.html
+docs/mchat_cost_dashboard_v2.html
+docs/design/MChat_icon_logo_files/
+docs/design/MChat_icon_logo_files.zip
+docs/MChat Animation Script.pdf
+/คู่มือใช้งาน MChat.pdf
