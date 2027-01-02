@@ -67,6 +67,6 @@ export default withAuth(
 export const config = {
   // Match all routes except Next.js internals + static files
   matcher: [
-    '/((?!_next/static|_next/image|favicon\\.ico|icons/|manifest\\.json|sw\\.js).*)',
+    '/((?!_next/static|_next/image|favicon\\.ico|icons/|logo\\.png|manifest\\.json|sw\\.js).*)',
   ],
 }
