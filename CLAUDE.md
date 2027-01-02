@@ -186,8 +186,12 @@ npm run test:e2e           # headless
 npm run test:e2e:ui        # Playwright UI mode
 npm run test:e2e:debug     # debug mode with browser
 
-# Lint
+# เงิน สิทธิ์ และความปลอดภัย: handler จริงกับ PostgreSQL ชั่วคราว (ไม่แตะฐานอื่น)
+npm run test:stage1        # มี PostgreSQL แล้ว: PG_BIN=<โฟลเดอร์ bin>
+
+# Lint / type
 npm run lint
+npm run typecheck
 ```
 
 ### E2E test setup
@@ -292,6 +296,12 @@ User กดปุ่มกล้อง → เลือกรูป/ถ่าย
 ---
 
 ## Coding Rules
+
+### เงินและสิทธิ์
+- ให้สิทธิ์จากการจ่ายเงินผ่าน `fulfillPayment()` (`src/lib/fulfillment.ts`) เท่านั้น · วันหมดอายุคิดใน `src/lib/entitlement.ts`
+- อ่านยอดแล้วเขียน ต้องอยู่ใน `$transaction` ที่เรียก `lockUser()` เป็นคำสั่งแรก หรือใช้ `updateMany` แบบมีเงื่อนไขแล้วตรวจ `count`
+- ยอดค่าแนะนำอ่านจาก `getReferralBalance()` · โควต้า OCR สลิปใช้ `reserveOcr()`/`refundOcr()` · event ของ Stripe อยู่ใน `src/lib/stripeEvents.ts` และต้องเรียกซ้ำได้
+- แก้ส่วนเหล่านี้ ต้องเพิ่มกรณีคำขอซ้ำและพร้อมกันใน `tests/stage1/money.test.ts`
 
 ### API Routes
 - ทุก async route: `try/catch` + return `{ error: string }` JSON
