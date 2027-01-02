@@ -242,10 +242,11 @@ async function tax(p){
  await login(p,u+'/start','alpha@example.com')
  await p.waitForURL('**/dashboard')
  await p.goto(u+'/tax')
- const result=p.waitForResponse(r=>r.url().endsWith('/tax/calculate'))
- await p.getByRole('button',{name:/คำนวณประมาณการภาษี/}).click()
- assert.equal((await result).status(),200)
- console.log('PASS TaxFlow browser')
+ // The 2569 rules are an unsigned draft: the page stays locked, with no way to calculate.
+ await p.getByRole('heading',{name:'ยังไม่เปิดให้คำนวณภาษีปี 2569'}).waitFor()
+ await p.getByText(/ยังรอผู้เชี่ยวชาญตรวจและลงนาม/).waitFor()
+ assert.equal(await p.getByRole('button',{name:/คำนวณประมาณการภาษี/}).count(),0)
+ console.log('PASS TaxFlow browser: tax page locked until the rules are signed')
 }
 ;(async()=>{
  const b=await chromium.launch({channel:'chrome',headless:true})

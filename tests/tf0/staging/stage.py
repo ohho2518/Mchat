@@ -54,6 +54,8 @@ def api():
  assert a.get(x+'/tax/profile?tax_year=2569').json()['num_dependents']==2
  results=[a.post(x+'/tax/calculate',json={'tax_year':i}).raise_for_status().json() for i in (2026,2569)]
  assert results[0]['inputs_hash']==results[1]['inputs_hash']
+ # Unsigned 2569 rules: the endpoint answers, but never with a figure.
+ assert all(r['rules']['status']=='awaiting_review' and not r['rules']['unlocked'] and r['calculation'] is None for r in results)
  log('PASS tax profile and year')
 with tempfile.TemporaryDirectory() as folder:
  root=Path(folder)

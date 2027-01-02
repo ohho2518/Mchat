@@ -40,6 +40,8 @@
 
 ## Last Updated
 
+2027-01-02 — รัน Local Staging ซ้ำกับ d_TaxFlow `324b2ef` (ล็อกตัวเลขภาษีหน้าเว็บจนกว่ากฎของปีนั้นลงนาม): **98 PASS** · TF0 14/14 · `test_tax_gate.py` ฝั่ง TaxFlow 8/8 · ปรับ `smoke.cjs` และ `stage.py` ให้ตรวจว่าหน้าและ API ของ TaxFlow ไม่แสดงตัวเลขเมื่อกฎยังไม่ลงนาม **ต้องใช้กับ d_TaxFlow ตั้งแต่ `324b2ef`** · ยังไม่ครอบคลุม: หน้าคำนวณของ TaxFlow หลังกฎลงนามใน Chrome, OCR จากผู้ให้บริการจริง, Stripe Checkout, migration กับฐานจริง
+
 2027-01-02 — รัน Local Staging เต็มชุดบนโค้ดที่รวม `main` (1.3.0) แล้ว: **98 PASS** · TF0 14/14 · แก้ตัวทดสอบ 2 จุดที่ผูกกับปี 2569 (`smoke.cjs`, `annual_check.py`) ไม่ได้แก้โค้ดแอป · รันด้วย Node 24 กับโค้ด TaxFlow ใน working tree ที่ยังไม่ได้ commit · ยังไม่ครอบคลุม: OCR จากผู้ให้บริการจริง, Stripe Checkout, migration กับฐานจริง · พบ: หน้าภาษีรายปีเปิดที่ปี 2570 ซึ่งยังไม่มีไฟล์กฎ ผู้ใช้ต้องเลือกปี 2569 เองในช่วงยื่นภาษี (ยังไม่แก้)
 
 2027-01-02 — รวม `main` (1.3.0) เข้า branch `tf/taxflow-tf1-tf4` แก้ conflict 6 ไฟล์ · `vision.ts` ใช้ของ `main` (มี log และรหัสเหตุผล) · PR #2 ยังเป็น draft ยังไม่ merge
