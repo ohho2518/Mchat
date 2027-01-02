@@ -524,7 +524,7 @@ export default function SettingsPage() {
       <Card>
         <div className="flex items-center gap-3 text-sm text-gray-500">
           <Info className="h-4 w-4 text-gray-400" />
-          <span>MChat v1.0.0 — บันทึกรายรับรายจ่ายด้วยแชท</span>
+          <span>MChat v{process.env.NEXT_PUBLIC_APP_VERSION} — บันทึกรายรับรายจ่ายด้วยแชท</span>
         </div>
       </Card>
 
