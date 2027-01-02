@@ -523,6 +523,20 @@ test('F14 CSV คงจำนวนคอลัมน์ และไม่ใ�
   assert.match(await empty.text(), /^วันที่,ประเภท,จำนวนเงิน/)
 })
 
+test('N2 ไฟล์ Excel อ่านได้ ตัวเลขเป็นตัวเลข ข้อความที่ขึ้นต้นด้วย = ไม่เป็นสูตร', async () => {
+  const { buildExcel } = await import('../../src/lib/export/exportExcel')
+  const { unzipSync, strFromU8 } = await import('fflate')
+  const row = { วันที่: '2027-01-02', ประเภท: 'รายจ่าย', จำนวนเงิน: 1234.5, หมวดหมู่: '', รายละเอียด: '=1+1 <ก&ข>', วิธีชำระ: 'เงินสด' }
+  const files = unzipSync(new Uint8Array(await (await buildExcel([row])).arrayBuffer()))
+  const sheet = strFromU8(files['xl/worksheets/sheet1.xml'])
+  const all = Object.values(files).map((f) => strFromU8(f)).join('')
+  assert.match(sheet, /<v>1234\.5<\/v>/)
+  assert.doesNotMatch(sheet, /<f[ >]/)
+  assert.ok(all.includes('=1+1 &lt;ก&amp;ข&gt;'))
+  for (const name of Object.keys(row)) assert.ok(all.includes(name), name)
+  assert.ok((await buildExcel([])).size > 0)
+})
+
 test('F16 สรุปยอดเปลี่ยนทันทีหลังเพิ่ม แก้ และลบ', async () => {
   const u = await newUser()
   const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10)

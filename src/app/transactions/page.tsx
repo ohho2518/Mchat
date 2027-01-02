@@ -122,7 +122,7 @@ export default function TransactionsPage() {
 
     trackEvent('export_done', { format: fmt, count: data.length })
     if (fmt === 'excel') {
-      exportExcel(
+      await exportExcel(
         data.map((t) => ({
           วันที่:     String(t.transactionDate),
           ประเภท:     t.type,
