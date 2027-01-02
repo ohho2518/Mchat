@@ -28,7 +28,7 @@
     "date-fns": "^4.4.0",
     "lucide-react": "^1.17.0",
     "next": "16.2.6",
-    "next-auth": "^4.24.14",
+    "next-auth": "^4.24.15",
     "omise": "^1.1.0",
     "papaparse": "^5.7.2",
     "prisma": "^6.19.3",
